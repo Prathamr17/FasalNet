@@ -8,7 +8,7 @@ New in v10:
   - Auto daily sync via APScheduler at 07:00 IST
   - All v9 modules retained unchanged
 """
-import os, logging, uuid
+import os, logging, uuid, re
 from dotenv import load_dotenv
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -112,10 +112,29 @@ def create_app(cfg=Config) -> Flask:
     cors_origins = (
         cors_raw.split(",")
         if isinstance(cors_raw, str)
-        else cors_raw
+        else list(cors_raw or [])
     )
-    origins = [origin.strip() for origin in cors_origins if origin.strip()]
-    CORS(app, resources={r"/api/*": {"origins": origins}}, supports_credentials=True)
+    # Always allow Vercel production & preview deployments plus local dev even if CORS_ORIGINS env var only lists localhost
+    default_origins = [
+        "https://fasal-net.vercel.app",
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3001",
+    ]
+    origins = [re.compile(r"^https://.*\.vercel\.app$")]
+    seen = set()
+    for origin in [o.strip() for o in cors_origins if isinstance(o, str) and o.strip()] + default_origins:
+        if origin not in seen:
+            seen.add(origin)
+            origins.append(origin)
+    CORS(
+        app,
+        resources={r"/api/*": {"origins": origins}},
+        allow_headers=["Content-Type", "Authorization", "X-Language", "Accept-Language"],
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        supports_credentials=True,
+    )
 
     database.init_app(app)
 

@@ -381,6 +381,23 @@ class TestMultilingualSuite(unittest.TestCase):
         login_data = login_mr.get_json()
         self.assertTrue(_has_devanagari(login_data.get("error", "")))
 
+    def test_cors_always_allows_vercel_production_and_previews(self):
+        with patch.dict(os.environ, {"CORS_ORIGINS": "http://localhost:3000"}):
+            prod_app = create_app()
+            prod_client = prod_app.test_client()
+            for origin in ("https://fasal-net.vercel.app", "https://fasal-net-preview-123.vercel.app"):
+                resp = prod_client.options(
+                    "/api/auth/login",
+                    headers={
+                        "Origin": origin,
+                        "Access-Control-Request-Method": "POST",
+                        "Access-Control-Request-Headers": "content-type,x-language,accept-language",
+                    },
+                )
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"), origin)
+                self.assertIn("x-language", resp.headers.get("Access-Control-Allow-Headers", "").lower())
+
 
 if __name__ == "__main__":
     unittest.main()
