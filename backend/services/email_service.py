@@ -11,7 +11,8 @@ from email.mime.multipart import MIMEMultipart
 from typing import Optional
 from dotenv import load_dotenv
 
-load_dotenv()
+_env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+load_dotenv(_env_path if os.path.exists(_env_path) else None)
 logger = logging.getLogger(__name__)
 
 # ── Config read directly from env (avoids config package naming conflict) ────

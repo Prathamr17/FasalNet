@@ -6,10 +6,18 @@ GET  /api/settings/payment-history
 GET  /api/settings/profile
 PUT  /api/settings/profile
 """
+import psycopg2
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
+from utils.auth_helpers import (
+    is_valid_10_digit_phone,
+    normalize_email,
+    normalize_phone,
+    safe_check_password,
+)
 from utils.db import query
+from utils.i18n import normalize_language
 
 settings_bp = Blueprint("settings", __name__, url_prefix="/api/settings")
 
@@ -28,7 +36,10 @@ def _serial(row: dict) -> dict:
 @settings_bp.route("/profile", methods=["GET"])
 @jwt_required()
 def get_profile():
-    uid = get_jwt_identity()
+    try:
+        uid = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid authentication token."}), 401
     row = query(
         "SELECT id,name,phone,email,role,language,district,state,created_at FROM users WHERE id=%s",
         (uid,), fetchone=True
@@ -42,25 +53,43 @@ def get_profile():
 @settings_bp.route("/profile", methods=["PUT"])
 @jwt_required()
 def update_profile():
-    uid  = get_jwt_identity()
+    try:
+        uid = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid authentication token."}), 401
     data = request.get_json(silent=True) or {}
 
     fields, params = ["updated_at=NOW()"], []
     allowed = ["name", "email", "district", "state", "language"]
     for key in allowed:
-        if data.get(key) is not None:
-            fields.append(f"{key}=%s")
-            params.append(data[key])
+        if key not in data or data.get(key) is None:
+            continue
+        val = str(data[key]).strip()
+        if key == "name" and not val:
+            return jsonify({"error": "Name cannot be empty"}), 400
+        if key == "email":
+            val = normalize_email(val)
+            if val and query("SELECT id FROM users WHERE LOWER(email)=LOWER(%s) AND id!=%s", (val, uid), fetchone=True):
+                return jsonify({"error": "Email already in use by another account"}), 409
+        if key == "language":
+            val = normalize_language(val, "en")
+        fields.append(f"{key}=%s")
+        params.append(val)
 
     if len(fields) == 1:
         return jsonify({"error": "Nothing to update"}), 400
 
     params.append(uid)
-    row = query(
-        f"UPDATE users SET {','.join(fields)} WHERE id=%s "
-        f"RETURNING id,name,phone,email,role,language,district,state",
-        tuple(params), commit=True
-    )
+    try:
+        row = query(
+            f"UPDATE users SET {','.join(fields)} WHERE id=%s "
+            f"RETURNING id,name,phone,email,role,language,district,state",
+            tuple(params), commit=True
+        )
+    except psycopg2.IntegrityError:
+        return jsonify({"error": "Email already in use by another account"}), 409
+    if not row:
+        return jsonify({"error": "User not found"}), 404
     return jsonify({"user": _serial(row), "message": "Profile updated"}), 200
 
 
@@ -68,7 +97,10 @@ def update_profile():
 @settings_bp.route("/change-password", methods=["POST"])
 @jwt_required()
 def change_password():
-    uid  = get_jwt_identity()
+    try:
+        uid = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid authentication token."}), 401
     data = request.get_json(silent=True) or {}
 
     current_pw = data.get("current_password", "")
@@ -76,11 +108,11 @@ def change_password():
 
     if not current_pw or not new_pw:
         return jsonify({"error": "current_password and new_password are required"}), 400
-    if len(new_pw) < 6:
-        return jsonify({"error": "Password must be at least 6 characters"}), 400
+    if len(new_pw) < 6 or len(new_pw) > 128:
+        return jsonify({"error": "Password must be between 6 and 128 characters"}), 400
 
     row = query("SELECT password_hash FROM users WHERE id=%s", (uid,), fetchone=True)
-    if not row or not check_password_hash(row["password_hash"], current_pw):
+    if not row or not safe_check_password(row.get("password_hash"), current_pw):
         return jsonify({"error": "Current password is incorrect"}), 401
 
     query(
@@ -94,17 +126,20 @@ def change_password():
 @settings_bp.route("/change-phone", methods=["POST"])
 @jwt_required()
 def change_phone():
-    uid  = get_jwt_identity()
+    try:
+        uid = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid authentication token."}), 401
     data = request.get_json(silent=True) or {}
 
-    new_phone = data.get("new_phone", "")
+    new_phone = normalize_phone(data.get("new_phone", ""))
     password  = data.get("password", "")
 
-    if len(new_phone) < 10:
-        return jsonify({"error": "Enter a valid phone number"}), 400
+    if not is_valid_10_digit_phone(new_phone):
+        return jsonify({"error": "Enter a valid 10-digit phone number"}), 400
 
     row = query("SELECT password_hash FROM users WHERE id=%s", (uid,), fetchone=True)
-    if not row or not check_password_hash(row["password_hash"], password):
+    if not row or not safe_check_password(row.get("password_hash"), password):
         return jsonify({"error": "Password is incorrect"}), 401
 
     existing = query("SELECT id FROM users WHERE phone=%s AND id!=%s",
@@ -112,8 +147,11 @@ def change_phone():
     if existing:
         return jsonify({"error": "Phone number already in use by another account"}), 409
 
-    query("UPDATE users SET phone=%s, updated_at=NOW() WHERE id=%s",
-          (new_phone, uid), commit=True)
+    try:
+        query("UPDATE users SET phone=%s, updated_at=NOW() WHERE id=%s",
+              (new_phone, uid), commit=True)
+    except psycopg2.IntegrityError:
+        return jsonify({"error": "Phone number already in use by another account"}), 409
     return jsonify({"message": "Phone number updated"}), 200
 
 
@@ -121,7 +159,10 @@ def change_phone():
 @settings_bp.route("/payment-history", methods=["GET"])
 @jwt_required()
 def payment_history():
-    uid  = get_jwt_identity()
+    try:
+        uid = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid authentication token."}), 401
     rows = query(
         """SELECT p.*, o.product_name, o.quantity_kg,
                   o.status AS order_status, s.name AS storage_name

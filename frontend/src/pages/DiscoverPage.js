@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { farmerAPI, mlAPI } from "../services/api";
+import { getDateLocale } from "../i18n";
 import StorageMap   from "../components/map/StorageMap";
 import StorageList  from "../components/map/StorageList";
 import Reveal from "../components/ui/Reveal";
@@ -113,11 +114,11 @@ function SpoilageRiskPanel({ onRiskResult, spoilageMeta }) {
         risk_level, risk_score: score, confidence_pct: 65, model_used: "rules",
         recommendations: [
           risk_level === "CRITICAL"
-            ? `⚠️ Urgent: Book cold storage immediately for ${form.crop_type}.`
+            ? `⚠️ ${t("farmer.fallback_critical", { crop: t(`crops.${form.crop_type}`, form.crop_type) })}`
             : risk_level === "RISKY"
-            ? "Book cold storage within 2 days."
-            : "Produce is safe — compare rates.",
-          temp > 28 ? "Pre-cool before transport." : "Maintain cool conditions."
+            ? t("farmer.fallback_risky")
+            : t("farmer.fallback_safe"),
+          temp > 28 ? t("farmer.fallback_precool") : t("farmer.fallback_cool_transport")
         ],
         crop_type: form.crop_type, distance_km: parseFloat(form.distance_km)
       };
@@ -145,7 +146,11 @@ function SpoilageRiskPanel({ onRiskResult, spoilageMeta }) {
           <div>
             <label style={lbl}>{t("farmer.crop_type")}</label>
             <select style={inp} value={form.crop_type} onChange={e => set("crop_type", e.target.value)}>
-              {cropList.map(c => <option key={c} value={c}>{c.replace("_", " ").replace(/\b\w/g, l => l.toUpperCase())}</option>)}
+              {cropList.map(c => (
+                <option key={c} value={c}>
+                  {t(`crops.${c}`, c.replace("_", " ").replace(/\b\w/g, l => l.toUpperCase()))}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -167,7 +172,7 @@ function SpoilageRiskPanel({ onRiskResult, spoilageMeta }) {
           <div>
             <label style={lbl}>{t("farmer.vehicle_type")}</label>
             <select style={inp} value={form.vehicle_type} onChange={e => set("vehicle_type", e.target.value)}>
-              {vehicles.map(v => <option key={v} value={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</option>)}
+              {vehicles.map(v => <option key={v} value={v}>{t(`vehicles.${v}`, v.charAt(0).toUpperCase() + v.slice(1))}</option>)}
             </select>
           </div>
         </div>
@@ -271,14 +276,14 @@ export default function DiscoverPage() {
     let optimal;
     if (risk.risk_level === "CRITICAL" || risk.risk_level === "RISKY") {
       optimal = withDist.sort((a, b) => a.distance_km - b.distance_km)[0];
-      showToast(`🚨 ${risk.risk_level} — ${optimal.name}`);
+      showToast(`🚨 ${t(`risk.${risk.risk_level.toLowerCase()}`, risk.risk_level)} — ${optimal.name}`);
     } else {
       optimal = withDist.sort((a, b) => parseFloat(a.price_per_kg_per_day) - parseFloat(b.price_per_kg_per_day))[0];
       showToast(`✅ ${optimal.name}`);
     }
     setOptimalStorage(optimal);
     setRecommended([optimal, ...withDist.filter(s => s.id !== optimal.id).slice(0, 4)]);
-  }, [storages, farmerPos]);
+  }, [storages, farmerPos, t]);
 
   const baseList = recommended.length ? recommended : storages;
   const filteredDisplay = baseList
@@ -319,7 +324,7 @@ export default function DiscoverPage() {
               {riskData.risk_level === "SAFE" ? t("farmer.best_value") : t("farmer.nearest")} — {optimalStorage.name}
             </div>
             <div style={{ fontSize: 12, color: "var(--tx-m)", marginTop: 2 }}>
-              {optimalStorage.district}, {optimalStorage.state} · {Number(optimalStorage.distance_km).toFixed(1)} km · ₹{parseFloat(optimalStorage.price_per_kg_per_day).toFixed(2)} {t("storage.price_per_kg_day")} · {(parseFloat(optimalStorage.available_capacity_kg) / 1000).toFixed(1)} MT {t("storage.available")}
+              {optimalStorage.district}, {optimalStorage.state} · {Number(optimalStorage.distance_km).toFixed(1)} {t("farmer.km_unit")} · ₹{parseFloat(optimalStorage.price_per_kg_per_day).toFixed(2)} {t("storage.price_per_kg_day")} · {(parseFloat(optimalStorage.available_capacity_kg) / 1000).toFixed(1)} MT {t("storage.available")}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -356,7 +361,7 @@ export default function DiscoverPage() {
         {lastRefresh && (
           <span style={{ fontSize: 10, color: "var(--cp)", fontWeight: 600, display: "flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
             <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--cp)", display: "inline-block", animation: "ping 1.5s ease-in-out infinite" }} />
-            {t("farmer.live")} · {lastRefresh.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+            {t("farmer.live")} · {lastRefresh.toLocaleTimeString(getDateLocale(), { hour: "2-digit", minute: "2-digit" })}
           </span>
         )}
       </div>

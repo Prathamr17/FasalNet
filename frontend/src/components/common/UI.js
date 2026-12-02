@@ -1,4 +1,5 @@
 // components/common/UI.js — v3: light theme primitives
+import { useTranslation } from "react-i18next";
 
 export function Input({ label, error, className="", ...props }) {
   return (
@@ -69,17 +70,20 @@ export function Alert({ type="info", message }) {
 }
 
 export function RiskBadge({ level, size="md" }) {
+  const { t } = useTranslation();
   const map = {
     SAFE:     "badge-safe",
     RISKY:    "badge-warn",
     CRITICAL: "badge-danger",
   };
+  const label = level ? t(`risk.${String(level).toLowerCase()}`, level) : "";
   return level
-    ? <span className={`badge ${map[level]||"badge-neutral"}`}>{level}</span>
+    ? <span className={`badge ${map[level]||"badge-neutral"}`}>{label}</span>
     : null;
 }
 
 export function StatusBadge({ status }) {
+  const { t } = useTranslation();
   const map = {
     pending:   "badge-warn",
     confirmed: "badge-safe",
@@ -87,8 +91,9 @@ export function StatusBadge({ status }) {
     completed: "badge-info",
     cancelled: "badge-neutral",
   };
+  const label = status ? t(`booking.${String(status).toLowerCase()}`, status) : "";
   return status
-    ? <span className={`badge ${map[status]||"badge-neutral"}`}>{status}</span>
+    ? <span className={`badge ${map[status]||"badge-neutral"}`}>{label}</span>
     : null;
 }
 

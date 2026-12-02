@@ -38,6 +38,7 @@ from sklearn.linear_model import LogisticRegression
 
 # Import trend indicator engine
 from ml.trend_indicator_engine import calculate_trend_indicators
+from utils.i18n import get_request_language
 
 log = logging.getLogger(__name__)
 
@@ -124,7 +125,8 @@ def post_forecast_v3():
         }), 400
 
     try:
-        result = generate_xgboost_weather_forecast(city, commodity, horizon)
+        lang = get_request_language(request, data)
+        result = generate_xgboost_weather_forecast(city, commodity, horizon, language=lang)
         if result.get("status") == "error":
             return jsonify(result), 422
         return jsonify(result), 200
@@ -161,12 +163,14 @@ def post_trends_only():
             }), 400
 
         prices = [p["modal_price"] for p in prices_data]
+        lang = get_request_language(request, data)
 
         response = {
             "status": "success",
+            "language": lang,
             "trend_indicators": {
-                "30_day": calculate_trend_indicators(prices, horizon_days=30),
-                "60_day": calculate_trend_indicators(prices, horizon_days=60)
+                "30_day": calculate_trend_indicators(prices, horizon_days=30, language=lang),
+                "60_day": calculate_trend_indicators(prices, horizon_days=60, language=lang)
             },
             "timestamp": datetime.utcnow().isoformat()
         }
@@ -192,13 +196,15 @@ def post_today_tomorrow():
         return jsonify({"status": "error", "error": "city and commodity are required"}), 400
 
     try:
-        result = generate_xgboost_weather_forecast(city, commodity, 7)
+        lang = get_request_language(request, data)
+        result = generate_xgboost_weather_forecast(city, commodity, 7, language=lang)
         if result.get("status") == "error":
             return jsonify(result), 422
 
         tt = result.get("today_tomorrow", {})
         return jsonify({
             "status": "success",
+            "language": lang,
             "today": tt.get("today"),
             "tomorrow": tt.get("tomorrow"),
             "timestamp": datetime.utcnow().isoformat()
@@ -229,7 +235,8 @@ def post_continuous_forecast():
         return jsonify({"status": "error", "error": "city and commodity are required"}), 400
 
     try:
-        result = generate_xgboost_weather_forecast(city, commodity, horizon)
+        lang = get_request_language(request, data)
+        result = generate_xgboost_weather_forecast(city, commodity, horizon, language=lang)
         if result.get("status") == "error":
             return jsonify(result), 422
         return jsonify(result), 200

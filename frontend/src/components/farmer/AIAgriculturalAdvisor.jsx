@@ -9,6 +9,7 @@ import {
   Wind, ShieldAlert, Sparkle, ExternalLink, Umbrella, Sun
 } from "lucide-react";
 import { aiAPI, weatherAPI } from "../../services/api";
+import { getDateLocale, normalizeLang } from "../../i18n";
 
 // ─── GEOGRAPHIC COORDINATES DATABASE ─────────────────────────────────────────
 const TOWN_COORDINATES = {
@@ -63,6 +64,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 // ─── LEAFLET OPENSTREETMAPS INTEGRATION ───────────────────────────────────────
 function OpenStreetMapArbitrage({ currentMarket, bestMarket, currentPrice, bestPrice, userLat, userLon }) {
+  const { t } = useTranslation();
   const mapContainerRef = useRef(null);
   const leafletMapRef = useRef(null);
 
@@ -216,10 +218,10 @@ function OpenStreetMapArbitrage({ currentMarket, bestMarket, currentPrice, bestP
       <div className="flex items-center justify-between border-b border-line/60 pb-2 mb-2">
         <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink">
           <Navigation size={14} className="text-accent" />
-          OpenStreetMap Regional Arbitrage
+          {t("ai_advisor.osm_title")}
         </span>
         <span className="rounded-pill bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-0.5 text-[10px] font-extrabold">
-          {isSame ? "Current Market Optimal" : `+₹${extraProfit}/q Extra Margin`}
+          {isSame ? t("ai_advisor.current_market_optimal") : t("ai_advisor.extra_margin_badge", { extra: extraProfit })}
         </span>
       </div>
 
@@ -230,14 +232,14 @@ function OpenStreetMapArbitrage({ currentMarket, bestMarket, currentPrice, bestP
         {/* Dynamic Callout Badge Overlay (Wireframe 3 Arrow style) */}
         <div className="absolute top-2 left-2 z-[1000] bg-white/95 backdrop-blur px-3 py-1.5 rounded-full border border-rose-300 shadow-md flex items-center gap-1.5 animate-pulse">
           <span className="text-xs font-black text-rose-600">
-            {isSame ? `Sell at ${currentMarket} APMC` : `Move to ${bestMarket} APMC`}
+            {isSame ? t("ai_advisor.sell_at_apmc", { market: currentMarket }) : t("ai_advisor.move_to_apmc", { market: bestMarket })}
           </span>
           <ArrowRight size={14} className="text-rose-600 stroke-[3]" />
         </div>
       </div>
 
       <div className="mt-2 text-[11px] text-ink-muted text-center font-medium bg-surface-card p-1.5 rounded border border-line">
-        🗺️ Live OpenStreetMap route: Transport to <strong className="text-ink">{bestMarket} APMC</strong> for optimal returns.
+        🗺️ {t("ai_advisor.osm_route_note", { market: bestMarket })}
       </div>
     </div>
   );
@@ -245,9 +247,11 @@ function OpenStreetMapArbitrage({ currentMarket, bestMarket, currentPrice, bestP
 
 // ─── SPEEDOMETER GAUGE COMPONENT ──────────────────────────────────────────────
 function RiskSpeedometer({ score = 25, level = "Low" }) {
+  const { t } = useTranslation();
   const normalizedScore = Math.max(0, Math.min(100, score));
   const needleAngle = -90 + (normalizedScore / 100) * 180;
   const color = normalizedScore > 66 ? "#EF4444" : normalizedScore > 33 ? "#F59E0B" : "#10B981";
+  const localizedLevel = t(`ai_advisor.risk_${(level || "low").toLowerCase()}`, level);
 
   return (
     <div className="relative flex flex-col items-center justify-center p-1">
@@ -263,11 +267,11 @@ function RiskSpeedometer({ score = 25, level = "Low" }) {
         </g>
       </svg>
       <div className="mt-0.5 flex w-full justify-between text-[9px] font-bold tracking-wider text-ink-muted">
-        <span className="text-emerald-600">Green</span>
-        <span className="text-red-600">Red</span>
+        <span className="text-emerald-600">{t("ai_advisor.risk_green")}</span>
+        <span className="text-red-600">{t("ai_advisor.risk_red")}</span>
       </div>
       <div className="mt-0.5 font-display text-xs font-black" style={{ color }}>
-        {level.toUpperCase()} ({score}/100)
+        {String(localizedLevel).toUpperCase()} ({score}/100)
       </div>
     </div>
   );
@@ -275,6 +279,7 @@ function RiskSpeedometer({ score = 25, level = "Low" }) {
 
 // ─── MINI PRICE TREND CHART ───────────────────────────────────────────────────
 function MiniTrendChart({ currentPrice = 1150, targetPrice = 1280, days = 7 }) {
+  const { t } = useTranslation();
   const w = 320;
   const h = 130;
   const pad = { t: 20, r: 20, b: 30, l: 45 };
@@ -282,12 +287,12 @@ function MiniTrendChart({ currentPrice = 1150, targetPrice = 1280, days = 7 }) {
   const points = useMemo(() => {
     const diff = targetPrice - currentPrice;
     return [
-      { label: "Today", val: currentPrice },
-      { label: `Day ${Math.round(days * 0.33)}`, val: Math.round(currentPrice + diff * 0.3) },
-      { label: `Day ${Math.round(days * 0.66)}`, val: Math.round(currentPrice + diff * 0.7) },
-      { label: `Day ${days}`, val: targetPrice }
+      { label: t("mi.today"), val: currentPrice },
+      { label: t("ai_advisor.day_n", { n: Math.round(days * 0.33) }), val: Math.round(currentPrice + diff * 0.3) },
+      { label: t("ai_advisor.day_n", { n: Math.round(days * 0.66) }), val: Math.round(currentPrice + diff * 0.7) },
+      { label: t("ai_advisor.day_n", { n: days }), val: targetPrice }
     ];
-  }, [currentPrice, targetPrice, days]);
+  }, [currentPrice, targetPrice, days, t]);
 
   const vals = points.map((p) => p.val);
   const minV = Math.min(...vals) * 0.95;
@@ -348,7 +353,7 @@ export default function AIAgriculturalAdvisor({
   lon = null
 }) {
   const { t, i18n } = useTranslation();
-  const currentLang = i18n?.language || "en";
+  const currentLang = normalizeLang(i18n?.resolvedLanguage || i18n?.language || "en");
 
   const [advice, setAdvice] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -363,6 +368,7 @@ export default function AIAgriculturalAdvisor({
 
   // Chat State
   const [chatMessages, setChatMessages] = useState([]);
+  const [conversationId, setConversationId] = useState(null);
   const [userInput, setUserInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -416,15 +422,15 @@ export default function AIAgriculturalAdvisor({
       if (res?.data?.status === "success") {
         setAdvice(res.data);
       } else {
-        setError(res?.data?.error || "Unable to generate recommendation.");
+        setError(res?.data?.error || t("ai_advisor.unable_recommendation"));
       }
     } catch (err) {
       console.error("AI Advice fetch error:", err);
-      setError("Failed to load recommendation.");
+      setError(err?.response?.data?.error || t("ai_advisor.failed_recommendation"));
     } finally {
       setLoading(false);
     }
-  }, [city, commodity, days, lat, lon, currentLang]);
+  }, [city, commodity, days, lat, lon, currentLang, t]);
 
   const fetchDrawerWeather = useCallback(async (overrideDays) => {
     const targetDays = overrideDays !== undefined ? overrideDays : weatherDays;
@@ -433,7 +439,7 @@ export default function AIAgriculturalAdvisor({
     const curLon = cityCoords?.lon ?? lon ?? 73.8567;
     setWeatherDrawerLoading(true);
     try {
-      const res = await weatherAPI.summary({ lat: curLat, lon: curLon, days: targetDays });
+      const res = await weatherAPI.summary({ lat: curLat, lon: curLon, days: targetDays, language: currentLang });
       if (res.data?.status === "success") {
         setWeatherDrawerData(res.data);
       }
@@ -442,7 +448,7 @@ export default function AIAgriculturalAdvisor({
     } finally {
       setWeatherDrawerLoading(false);
     }
-  }, [city, lat, lon, weatherDays]);
+  }, [city, lat, lon, weatherDays, currentLang]);
 
   const handleSelectDays = (d) => {
     setWeatherDays(d);
@@ -457,11 +463,12 @@ export default function AIAgriculturalAdvisor({
   const handleSendQuery = async (queryText) => {
     const query = (queryText || userInput || "").trim();
     if (!query || chatLoading) return;
+    const timeLocale = getDateLocale(currentLang);
 
     const userMsg = {
       sender: "user",
       text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      timestamp: new Date().toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })
     };
 
     setChatMessages((prev) => [...prev, userMsg]);
@@ -476,8 +483,13 @@ export default function AIAgriculturalAdvisor({
         days,
         lat,
         lon,
-        language: currentLang
+        language: currentLang,
+        conversation_id: conversationId
       });
+
+      if (res?.data?.conversation_id) {
+        setConversationId(res.data.conversation_id);
+      }
 
       if (res?.data?.status === "success") {
         setChatMessages((prev) => [
@@ -485,7 +497,7 @@ export default function AIAgriculturalAdvisor({
           {
             sender: "ai",
             text: res.data.reply || res.data.answer,
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            timestamp: new Date().toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })
           }
         ]);
       } else {
@@ -494,8 +506,8 @@ export default function AIAgriculturalAdvisor({
           {
             sender: "ai",
             is_error: true,
-            text: "AI Assistant is temporarily unavailable.",
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            text: res?.data?.error || res?.data?.message || t("ai_advisor.service_unavailable"),
+            timestamp: new Date().toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })
           }
         ]);
       }
@@ -505,8 +517,8 @@ export default function AIAgriculturalAdvisor({
         {
           sender: "ai",
           is_error: true,
-          text: "Failed to connect to AI Assistant.",
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          text: err?.response?.data?.error || err?.response?.data?.message || t("ai_advisor.connect_failed"),
+          timestamp: new Date().toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })
         }
       ]);
     } finally {
@@ -518,15 +530,17 @@ export default function AIAgriculturalAdvisor({
   const handleDownloadReport = () => {
     const reportWindow = window.open("", "_blank");
     if (!reportWindow) return;
-    const dateStr = new Date().toLocaleDateString();
+    const locale = getDateLocale(currentLang);
+    const dateStr = new Date().toLocaleDateString(locale);
     const currP = advice?.market_context?.current_price || 1150;
     const targP = advice?.market_context?.target_price || 1280;
+    const commLabel = t(`crops.${(commodity || "").toLowerCase()}`, commodity);
 
     reportWindow.document.write(`
       <!DOCTYPE html>
-      <html>
+      <html lang="${currentLang}">
       <head>
-        <title>FasalNet Intelligence Report - ${commodity} (${city})</title>
+        <title>${t("ai_advisor.report_title", { commodity: commLabel, city })}</title>
         <style>
           body { font-family: system-ui, sans-serif; padding: 24px; color: #1e293b; }
           .header { border-bottom: 2px solid #10b981; padding-bottom: 12px; margin-bottom: 20px; }
@@ -539,26 +553,26 @@ export default function AIAgriculturalAdvisor({
       </head>
       <body>
         <div class="header">
-          <div class="title">🌱 FasalNet Market Intelligence & Action Plan</div>
-          <div>Commodity: <strong>${commodity}</strong> | Location: <strong>${city} APMC</strong> | Date: ${dateStr}</div>
+          <div class="title">🌱 ${t("ai_advisor.report_header")}</div>
+          <div>${t("ai_advisor.report_meta", { commodity: commLabel, city, date: dateStr })}</div>
         </div>
         <div class="grid">
           <div class="card">
-            <div>Current Modal Price</div>
-            <div class="val">₹${currP.toLocaleString('en-IN')}/q</div>
+            <div>${t("ai_advisor.report_current_modal")}</div>
+            <div class="val">₹${currP.toLocaleString(locale)}</div>
           </div>
           <div class="card">
-            <div>${days}-Day Target Forecast</div>
-            <div class="val">₹${targP.toLocaleString('en-IN')}/q</div>
+            <div>${t("ai_advisor.report_target_forecast", { days })}</div>
+            <div class="val">₹${targP.toLocaleString(locale)}</div>
           </div>
         </div>
         <div class="card" style="margin-bottom:20px;">
-          <h3>Recommendation Summary</h3>
-          <p>${advice?.recommendation || "Harvest and market based on regional price signals."}</p>
+          <h3>${t("ai_advisor.report_rec_summary")}</h3>
+          <p>${advice?.recommendation || t("ai_advisor.report_rec_fallback")}</p>
         </div>
         <div class="actions">
-          <h3>Suggested Action Steps</h3>
-          <pre style="font-family: inherit; white-space: pre-wrap;">${advice?.suggested_action || "Step 1: Harvest at commercial maturity.\nStep 2: Grade for premium valuation.\nStep 3: Sell at optimal APMC."}</pre>
+          <h3>${t("ai_advisor.report_actions_title")}</h3>
+          <pre style="font-family: inherit; white-space: pre-wrap;">${advice?.suggested_action || t("ai_advisor.report_actions_fallback")}</pre>
         </div>
       </body>
       </html>
@@ -569,13 +583,14 @@ export default function AIAgriculturalAdvisor({
   };
 
   // Requirement 5: Previous Frontend Question Pills Design (with icons)
+  const localizedCrop = t(`crops.${(commodity || "").toLowerCase()}`, commodity);
   const suggestedQuestions = [
-    { icon: "💰", text: `What is the ${days}-day price forecast for ${commodity} in ${city}?` },
-    { icon: "⏳", text: `Should I sell ${commodity} today or hold for 14 days?` },
-    { icon: "🌧️", text: `How will upcoming weather & rain affect ${commodity} harvest?` },
-    { icon: "🏛️", text: `Compare ${city} rates for ${commodity} with nearby markets` },
-    { icon: "📦", text: `What are the ICAR post-harvest storage guidelines for ${commodity}?` },
-    { icon: "⚠️", text: `What is the risk factor for storing ${commodity} this week?` }
+    { icon: "💰", text: t("ai_advisor.quick_q1", { days, commodity: localizedCrop, city }) },
+    { icon: "⏳", text: t("ai_advisor.quick_q2", { commodity: localizedCrop }) },
+    { icon: "🌧️", text: t("ai_advisor.quick_q3", { commodity: localizedCrop }) },
+    { icon: "🏛️", text: t("ai_advisor.quick_q4", { city, commodity: localizedCrop }) },
+    { icon: "📦", text: t("ai_advisor.quick_q5", { commodity: localizedCrop }) },
+    { icon: "⚠️", text: t("ai_advisor.quick_q6", { commodity: localizedCrop }) }
   ];
 
   const currentPrice = advice?.market_context?.current_price || 1150;
@@ -624,7 +639,7 @@ export default function AIAgriculturalAdvisor({
                 : "bg-surface-card text-ink-muted hover:text-ink border border-line"
             }`}
           >
-            Recommendation
+            {t("ai_advisor.tab_recommendation")}
           </button>
 
           <button
@@ -637,13 +652,13 @@ export default function AIAgriculturalAdvisor({
             }`}
           >
             <Sparkles size={14} className="text-amber-300" />
-            Ask AI Assistant
+            {t("ai_advisor.tab_ask_ai")}
           </button>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-ink-muted font-medium">
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>{commodity} @ {city} ({days}D)</span>
+          <span>{localizedCrop} @ {city} ({days}{t("mi.days").charAt(0)})</span>
         </div>
       </div>
 
@@ -659,7 +674,7 @@ export default function AIAgriculturalAdvisor({
               style={{ writingMode: "vertical-rl" }}
             >
               <CloudSun size={18} className="text-accent mb-1 animate-bounce" />
-              <span>Weather Intelligence</span>
+              <span>{t("ai_advisor.weather_intel")}</span>
             </button>
           </div>
 
@@ -691,8 +706,8 @@ export default function AIAgriculturalAdvisor({
                         <CloudSun size={20} />
                       </span>
                       <div>
-                        <h3 className="font-display text-base font-extrabold text-ink">Agro-Weather Intelligence</h3>
-                        <p className="text-[11px] text-ink-muted">Location: {city} ({weatherDays} Days Forecast)</p>
+                        <h3 className="font-display text-base font-extrabold text-ink">{t("ai_advisor.agro_weather_intel")}</h3>
+                        <p className="text-[11px] text-ink-muted">{t("ai_advisor.location_forecast_meta", { city, days: weatherDays })}</p>
                       </div>
                     </div>
 
@@ -710,7 +725,7 @@ export default function AIAgriculturalAdvisor({
                                 : "text-ink-muted hover:text-ink"
                             }`}
                           >
-                            {d} Days
+                            {t("ai_advisor.days_chip", { days: d })}
                           </button>
                         ))}
                       </div>
@@ -730,7 +745,7 @@ export default function AIAgriculturalAdvisor({
                   {weatherDrawerLoading ? (
                     <div className="flex flex-col items-center justify-center py-20 text-ink-muted">
                       <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent border-t-transparent mb-2" />
-                      <span className="text-xs font-semibold">Updating weather forecast…</span>
+                      <span className="text-xs font-semibold">{t("ai_advisor.updating_weather")}</span>
                     </div>
                   ) : (
                     <div className="space-y-4">
@@ -739,21 +754,21 @@ export default function AIAgriculturalAdvisor({
                         <div className="rounded-lg border border-line bg-surface-light p-3 text-center">
                           <CloudSun size={20} className="mx-auto text-amber-500 mb-1" />
                           <div className="font-display text-lg font-black text-ink">{tempC}°C</div>
-                          <div className="text-[10px] font-bold text-ink-muted">Temperature</div>
+                          <div className="text-[10px] font-bold text-ink-muted">{t("ai_advisor.temperature")}</div>
                         </div>
                         <div className="rounded-lg border border-line bg-surface-light p-3 text-center">
                           <Droplets size={20} className="mx-auto text-blue-500 mb-1" />
                           <div className="font-display text-lg font-black text-ink">
                             {weatherDrawerData?.current?.humidity ?? 65}%
                           </div>
-                          <div className="text-[10px] font-bold text-ink-muted">Humidity</div>
+                          <div className="text-[10px] font-bold text-ink-muted">{t("ai_advisor.humidity")}</div>
                         </div>
                         <div className="rounded-lg border border-line bg-surface-light p-3 text-center">
                           <CloudRain size={20} className="mx-auto text-cyan-500 mb-1" />
                           <div className="font-display text-lg font-black text-ink">
-                            {(weatherDrawerData?.current?.precipitation ?? 0).toFixed(1)} mm
+                            {(weatherDrawerData?.current?.precipitation ?? 0).toFixed(1)} {t("mi.mm_unit")}
                           </div>
-                          <div className="text-[10px] font-bold text-ink-muted">Rainfall</div>
+                          <div className="text-[10px] font-bold text-ink-muted">{t("ai_advisor.rainfall")}</div>
                         </div>
                       </div>
 
@@ -761,18 +776,18 @@ export default function AIAgriculturalAdvisor({
                       <div className="grid grid-cols-3 gap-3">
                         <div className="rounded-lg border border-line bg-surface-light p-2.5 text-center">
                           <Wind size={16} className="mx-auto text-slate-500 mb-1" />
-                          <div className="font-display text-sm font-bold text-ink">{weatherDrawerData?.current?.wind_speed ?? 12} km/h</div>
-                          <div className="text-[9px] text-ink-muted">Wind Speed</div>
+                          <div className="font-display text-sm font-bold text-ink">{weatherDrawerData?.current?.wind_speed ?? 12} {t("mi.kmh_unit")}</div>
+                          <div className="text-[9px] text-ink-muted">{t("ai_advisor.wind_speed")}</div>
                         </div>
                         <div className="rounded-lg border border-line bg-surface-light p-2.5 text-center">
                           <Umbrella size={16} className="mx-auto text-indigo-500 mb-1" />
                           <div className="font-display text-sm font-bold text-ink">{weatherDrawerData?.forecast?.[0]?.precipitation_probability ?? 15}%</div>
-                          <div className="text-[9px] text-ink-muted font-bold">Rain Prob</div>
+                          <div className="text-[9px] text-ink-muted font-bold">{t("ai_advisor.rain_prob")}</div>
                         </div>
                         <div className="rounded-lg border border-line bg-surface-light p-2.5 text-center">
                           <Sun size={16} className="mx-auto text-amber-600 mb-1" />
                           <div className="font-display text-sm font-bold text-ink">{weatherDrawerData?.forecast?.[0]?.uv_index_max ? Number(weatherDrawerData.forecast[0].uv_index_max).toFixed(1) : "5.4"}</div>
-                          <div className="text-[9px] text-ink-muted">UV Max</div>
+                          <div className="text-[9px] text-ink-muted">{t("ai_advisor.uv_max")}</div>
                         </div>
                       </div>
 
@@ -780,10 +795,10 @@ export default function AIAgriculturalAdvisor({
                       <div className="pt-2">
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-xs font-black uppercase tracking-wider text-ink">
-                            {weatherDays}-Day Detailed Forecast
+                            {t("ai_advisor.detailed_forecast", { days: weatherDays })}
                           </span>
                           <span className="text-[10px] text-ink-muted font-bold">
-                            {Math.min(weatherDrawerData?.forecast?.length || weatherDays, weatherDays)} Days
+                            {t("ai_advisor.days_chip", { days: Math.min(weatherDrawerData?.forecast?.length || weatherDays, weatherDays) })}
                           </span>
                         </div>
 
@@ -791,7 +806,7 @@ export default function AIAgriculturalAdvisor({
                           {(weatherDrawerData?.forecast ? weatherDrawerData.forecast.slice(0, weatherDays) : Array.from({ length: weatherDays })).map((day, idx) => (
                             <div key={idx} className="rounded-lg border border-line bg-surface-light p-3 text-center transition-all hover:border-accent/40">
                               <div className="text-xs font-extrabold text-ink">
-                                {idx === 0 ? "Today" : idx === 1 ? "Tomorrow" : day?.day_name || `Day ${idx + 1}`}
+                                {idx === 0 ? t("mi.today") : idx === 1 ? t("mi.tomorrow") : day?.day_name || t("ai_advisor.day_n", { n: idx + 1 })}
                               </div>
                               <div className="text-[10px] text-ink-muted">{day?.date_formatted || ""}</div>
                               <div className="my-1.5 text-2xl">{day?.icon || "🌤️"}</div>
@@ -799,7 +814,7 @@ export default function AIAgriculturalAdvisor({
                                 {day?.temp_max ? `${Math.round(day.temp_max)}° / ${Math.round(day.temp_min)}°` : `${Math.round(tempC)}°C`}
                               </div>
                               <div className="mt-1 inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700">
-                                💧 {day?.precipitation_probability ?? 10}% Rain
+                                💧 {day?.precipitation_probability ?? 10}% {t("mi.rain_word")}
                               </div>
                             </div>
                           ))}
@@ -822,7 +837,7 @@ export default function AIAgriculturalAdvisor({
             {loading ? (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <div className="h-10 w-10 animate-spin rounded-full border-4 border-accent border-t-transparent mb-3" />
-                <div className="text-xs font-bold text-ink">Generating Visual Intelligence Dashboard...</div>
+                <div className="text-xs font-bold text-ink">{t("ai_advisor.generating_dashboard")}</div>
               </div>
             ) : error ? (
               <div className="rounded-panel border border-warn bg-warn-bg p-4 text-xs text-ink">
@@ -837,23 +852,23 @@ export default function AIAgriculturalAdvisor({
                   {/* Card 1: Price */}
                   <div className="rounded-panel border border-line bg-surface-light p-4 shadow-subtle flex flex-col justify-between">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">Price</span>
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">{t("ai_advisor.price_label")}</span>
                       <span className={`inline-flex items-center gap-1 rounded-pill px-2 py-0.5 text-[11px] font-black ${
                         direction === "UP" ? "bg-emerald-100 text-emerald-800 border border-emerald-300" : "bg-rose-100 text-rose-800 border border-rose-300"
                       }`}>
                         {direction === "UP" ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                        {direction} ({pctChange > 0 ? "+" : ""}{pctChange}%)
+                        {t(`ai_advisor.dir_${(direction || "neutral").toLowerCase()}`, direction)} ({pctChange > 0 ? "+" : ""}{pctChange}%)
                       </span>
                     </div>
                     <div className="my-2">
                       <div className="font-display text-2xl font-black text-ink">
-                        ₹{targetPrice?.toLocaleString("en-IN")}
+                        ₹{targetPrice?.toLocaleString(getDateLocale(currentLang))}
                       </div>
                       {/* Visual Price Progress Scale */}
                       <div className="mt-2.5 space-y-1">
                         <div className="flex justify-between text-[9px] font-bold text-ink-muted">
-                          <span>Curr ₹{currentPrice}</span>
-                          <span>Targ ₹{targetPrice}</span>
+                          <span>{t("ai_advisor.curr_short")} ₹{currentPrice}</span>
+                          <span>{t("ai_advisor.targ_short")} ₹{targetPrice}</span>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-line">
                           <div
@@ -868,21 +883,21 @@ export default function AIAgriculturalAdvisor({
                   {/* Card 2: Weather */}
                   <div className="rounded-panel border border-line bg-surface-light p-4 shadow-subtle flex flex-col justify-between">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">Weather</span>
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">{t("ai_advisor.weather_label")}</span>
                       <CloudSun size={20} className="text-amber-500 animate-pulse" />
                     </div>
                     <div className="my-2">
                       <div className="flex items-baseline gap-2">
                         <span className="font-display text-2xl font-black text-ink">{tempC}°C</span>
-                        <span className="text-[10px] font-bold text-ink-muted">Feels like {Math.round(tempC + 1)}°C</span>
+                        <span className="text-[10px] font-bold text-ink-muted">{t("ai_advisor.feels_like", { temp: Math.round(tempC + 1) })}</span>
                       </div>
                       {/* Mini Visual Humidity & Rain Status */}
                       <div className="mt-2.5 flex items-center justify-between text-[10px] font-bold text-ink-muted">
                         <span className="flex items-center gap-1 text-blue-600">
-                          <Droplets size={12} /> 65% Humidity
+                          <Droplets size={12} /> {t("ai_advisor.humidity_pct", { pct: advice?.market_context?.humidity_percent ?? 65 })}
                         </span>
                         <span className="flex items-center gap-1 text-cyan-600">
-                          <CloudRain size={12} /> Low Rain Risk
+                          <CloudRain size={12} /> {t("ai_advisor.low_rain_risk")}
                         </span>
                       </div>
                     </div>
@@ -890,7 +905,7 @@ export default function AIAgriculturalAdvisor({
 
                   {/* Card 3: Risk Factor (Speedometer Gauge + Bullet Items) */}
                   <div className="rounded-panel border border-line bg-surface-light p-4 shadow-subtle flex flex-col justify-between">
-                    <div className="text-xs font-extrabold uppercase tracking-wider text-ink-muted mb-1">Risk Factor</div>
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-ink-muted mb-1">{t("ai_advisor.risk_factor")}</div>
                     <div className="flex items-center gap-3">
                       <div className="shrink-0">
                         <RiskSpeedometer score={riskScore} level={riskLevel} />
@@ -898,15 +913,15 @@ export default function AIAgriculturalAdvisor({
                       <div className="space-y-1 text-[10.5px] text-ink-muted font-medium">
                         <div className="flex items-center gap-1">
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          <span>Harvest loss: Low</span>
+                          <span>{t("ai_advisor.harvest_loss_low")}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                          <span>Storage humidity: 65%</span>
+                          <span>{t("ai_advisor.storage_humidity_val", { pct: advice?.market_context?.humidity_percent ?? 65 })}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                          <span>Buyer demand: High</span>
+                          <span>{t("ai_advisor.buyer_demand_high")}</span>
                         </div>
                       </div>
                     </div>
@@ -915,7 +930,7 @@ export default function AIAgriculturalAdvisor({
                   {/* Card 4: Download Report */}
                   <div className="rounded-panel border border-line bg-surface-light p-4 shadow-subtle flex flex-col justify-between text-center">
                     <div>
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-ink-muted mb-1">Download Report</div>
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-ink-muted mb-1">{t("ai_advisor.download_report")}</div>
                       <FileText size={28} className="mx-auto text-accent my-2" />
                     </div>
                     <button
@@ -924,7 +939,7 @@ export default function AIAgriculturalAdvisor({
                       className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-bold text-accent-fg shadow-sm transition-all hover:bg-accent-dark"
                     >
                       <Download size={14} />
-                      Download
+                      {t("ai_advisor.download_btn")}
                     </button>
                   </div>
 
@@ -938,10 +953,10 @@ export default function AIAgriculturalAdvisor({
                     <div className="mb-3 flex items-center justify-between border-b border-line/60 pb-2">
                       <span className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink">
                         <BarChart2 size={14} className="text-accent" />
-                        Price Forecast Trajectory ({days} Days)
+                        {t("ai_advisor.price_trajectory", { days })}
                       </span>
                       <span className="text-xs font-semibold text-ink-muted">
-                        Weather-Enriched Forecast Model
+                        {t("ai_advisor.weather_enriched_model")}
                       </span>
                     </div>
                     <MiniTrendChart currentPrice={currentPrice} targetPrice={targetPrice} days={days} />
@@ -951,7 +966,7 @@ export default function AIAgriculturalAdvisor({
                   <div className="rounded-panel border border-line bg-surface-light p-4 shadow-subtle flex flex-col justify-between">
                     <div className="border-b border-line/60 pb-2 mb-3">
                       <span className="text-xs font-extrabold uppercase tracking-wider text-ink">
-                        Supply Chain Overview
+                        {t("ai_advisor.supply_chain_overview")}
                       </span>
                     </div>
 
@@ -959,8 +974,8 @@ export default function AIAgriculturalAdvisor({
                       {/* Path A (Current Market) */}
                       <div className="flex items-center justify-between rounded-md border border-line bg-surface-card p-3">
                         <div>
-                          <div className="text-xs font-bold text-ink">Path A ({city})</div>
-                          <div className="text-xs text-ink-muted">Local Mandi · Base Rate ₹{currentPrice}/q</div>
+                          <div className="text-xs font-bold text-ink">{t("ai_advisor.path_a", { city })}</div>
+                          <div className="text-xs text-ink-muted">{t("ai_advisor.local_mandi_base", { price: currentPrice })}</div>
                         </div>
                         <div className="flex items-center gap-3">
                           <svg width="60" height="20">
@@ -968,7 +983,7 @@ export default function AIAgriculturalAdvisor({
                           </svg>
                           <div className="text-right">
                             <div className="text-xs font-bold text-ink">₹{currentPrice}/q</div>
-                            <div className="text-xs text-ink-muted">0 km</div>
+                            <div className="text-xs text-ink-muted">0 {t("farmer.km_unit")}</div>
                           </div>
                         </div>
                       </div>
@@ -976,8 +991,8 @@ export default function AIAgriculturalAdvisor({
                       {/* Path B (Dynamic Best Market) */}
                       <div className="flex items-center justify-between rounded-md border border-line bg-surface-card p-3">
                         <div>
-                          <div className="text-xs font-bold text-emerald-700">Path B ({bestMarket})</div>
-                          <div className="text-[11px] text-ink-muted">Alternate Mandi · High Buyer Volume</div>
+                          <div className="text-xs font-bold text-emerald-700">{t("ai_advisor.path_b", { city: bestMarket })}</div>
+                          <div className="text-[11px] text-ink-muted">{t("ai_advisor.alt_mandi_volume")}</div>
                         </div>
                         <div className="flex items-center gap-3">
                           <svg width="60" height="20">
@@ -986,7 +1001,7 @@ export default function AIAgriculturalAdvisor({
                           </svg>
                           <div className="text-right">
                             <div className="text-xs font-bold text-emerald-600">₹{bestPrice}/q</div>
-                            <div className="text-[9.5px] font-bold text-emerald-600">+{distanceKm} km (+11% margin)</div>
+                            <div className="text-[9.5px] font-bold text-emerald-600">{t("ai_advisor.extra_margin_route", { km: distanceKm })}</div>
                           </div>
                         </div>
                       </div>
@@ -1012,7 +1027,7 @@ export default function AIAgriculturalAdvisor({
                   <div className="rounded-panel border border-line bg-surface-light p-4 shadow-subtle">
                     <div className="border-b border-line/60 pb-2 mb-3">
                       <span className="text-xs font-extrabold uppercase tracking-wider text-ink">
-                        Actions to take
+                        {t("ai_advisor.actions_to_take")}
                       </span>
                     </div>
 
@@ -1024,8 +1039,8 @@ export default function AIAgriculturalAdvisor({
                           1
                         </div>
                         <div className="flex-1 rounded-md border border-line bg-surface-card p-2.5">
-                          <div className="text-xs font-bold text-ink">Step 1: Harvest & Cure {commodity}</div>
-                          <div className="text-[11px] text-ink-muted">Harvest {commodity} at commercial maturity and sort into Grade-A lots.</div>
+                          <div className="text-xs font-bold text-ink">{t("ai_advisor.step1_title", { commodity: localizedCrop })}</div>
+                          <div className="text-[11px] text-ink-muted">{t("ai_advisor.step1_desc", { commodity: localizedCrop })}</div>
                         </div>
                       </div>
 
@@ -1035,8 +1050,8 @@ export default function AIAgriculturalAdvisor({
                           2
                         </div>
                         <div className="flex-1 rounded-md border border-line bg-surface-card p-2.5">
-                          <div className="text-xs font-bold text-ink">Step 2: Transport & Arbitrage</div>
-                          <div className="text-[11px] text-ink-muted">Transport 70% stock to {bestMarket} APMC ({distanceKm} km) for premium returns.</div>
+                          <div className="text-xs font-bold text-ink">{t("ai_advisor.step2_title")}</div>
+                          <div className="text-[11px] text-ink-muted">{t("ai_advisor.step2_desc", { market: bestMarket, km: distanceKm })}</div>
                         </div>
                       </div>
 
@@ -1046,8 +1061,8 @@ export default function AIAgriculturalAdvisor({
                           3
                         </div>
                         <div className="flex-1 rounded-md border border-line bg-surface-card p-2.5">
-                          <div className="text-xs font-bold text-ink">Step 3: Staggered Storage Release</div>
-                          <div className="text-[11px] text-ink-muted">Store remaining 30% in aerated storage for {days}-day price peak window.</div>
+                          <div className="text-xs font-bold text-ink">{t("ai_advisor.step3_title")}</div>
+                          <div className="text-[11px] text-ink-muted">{t("ai_advisor.step3_desc", { days })}</div>
                         </div>
                       </div>
 
@@ -1064,14 +1079,14 @@ export default function AIAgriculturalAdvisor({
           /* ── ASK AI ASSISTANT CHAT INTERFACE (Requirement 5: Old Card Pill Questions Design) ────────── */
           <div className="flex h-[520px] flex-col">
             <div className="mb-3 border-b border-line pb-2">
-              <h3 className="font-display text-sm font-extrabold text-ink">FasalNet AI Agricultural Advisor</h3>
+              <h3 className="font-display text-sm font-extrabold text-ink">{t("ai_advisor.chat_title")}</h3>
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto pr-2">
               {chatMessages.length === 0 ? (
                 <div className="p-2">
                   <div className="mb-3 text-xs font-bold uppercase tracking-wider text-ink-muted">
-                    Suggested Questions -
+                    {t("ai_advisor.suggested_questions_heading")} -
                   </div>
 
                   {/* Requirement 5: Previous Frontend Question Pill Card Design (2 cols x 3 rows with icons) */}
@@ -1118,7 +1133,7 @@ export default function AIAgriculturalAdvisor({
                   {chatLoading && (
                     <div className="flex items-center gap-2 text-xs text-ink-muted">
                       <Bot size={14} className="animate-spin text-accent" />
-                      Analyzing query with Google Gemini & RAG...
+                      {t("ai_advisor.analyzing_gemini_rag")}
                     </div>
                   )}
                   <div ref={chatEndRef} />
@@ -1135,7 +1150,7 @@ export default function AIAgriculturalAdvisor({
                 type="text"
                 value={userInput}
                 onChange={(e) => setUserInput(e.target.value)}
-                placeholder="Write your query ..."
+                placeholder={t("ai_advisor.write_query_placeholder")}
                 disabled={chatLoading}
                 className="flex-1 rounded-full border border-line bg-surface-light px-4 py-2.5 text-xs text-ink outline-none focus:border-accent"
               />
@@ -1146,7 +1161,7 @@ export default function AIAgriculturalAdvisor({
                 className={`flex h-9 w-9 items-center justify-center rounded-full border border-line text-ink transition-colors ${
                   isListening ? "bg-red-500 text-white animate-pulse" : "bg-surface-light hover:bg-surface-card"
                 }`}
-                title="Voice Input"
+                title={t("ai_advisor.voice_input_title")}
               >
                 {isListening ? <MicOff size={16} /> : <Mic size={16} />}
               </button>

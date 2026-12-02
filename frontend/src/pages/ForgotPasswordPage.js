@@ -110,7 +110,7 @@ export default function ForgotPasswordPage() {
                       <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
                         {t("auth.email_address")}
                       </label>
-                      <Input type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                      <Input type="email" placeholder={t("auth.email_placeholder", "you@email.com")} value={email} onChange={(e) => setEmail(e.target.value)} />
                     </div>
 
                     <AnimatePresence>

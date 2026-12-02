@@ -42,8 +42,10 @@ from services.xgboost_forecast_service import (
 )
 from services.weather_service import fetch_open_meteo_weather
 from rag.rag_service import retrieve_agricultural_context
+from utils.i18n import normalize_language, translate_text
 
-load_dotenv()
+_env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+load_dotenv(_env_path if os.path.exists(_env_path) else None)
 logger = logging.getLogger("fasalnet.ai_service")
 
 # ── IN-MEMORY ADVICE CACHE & CONVERSATION SESSIONS ───────────────────────────
@@ -228,18 +230,63 @@ def calculate_dynamic_confidence(
     return level, total_score, breakdown
 
 
+def _gemini_language_rules(language: str) -> str:
+    """Return strict, language-specific generation instructions for Gemini."""
+    lang = normalize_language(language, "en")
+    if lang == "mr":
+        return (
+            "TARGET OUTPUT LANGUAGE: MARATHI (मराठी - Devanagari script ONLY).\n"
+            "- Write ALL natural-language explanations exclusively in natural, clear Devanagari Marathi suitable for Maharashtra farmers (use authentic Marathi terms: बाजार समिती, क्विंटल, कांदा चाळ, साठवणूक, बुरशी, फवारणी, सिंचन, काढणी, पाहता, असावे, शक्यता).\n"
+            "- STRICTLY DO NOT answer in Hindi (never use Hindi-only words like 'नहीं', 'है', 'हैं', 'क्योंकि', 'करें', 'चाहिए', 'सकता') or English or Romanized Marathi.\n"
+            "- Explain retrieved English ICAR/university guidance accurately in Marathi while preserving exact quantities, units (₹, kg, क्विंटल, °C, मिमी, %), chemical dosages, scientific names in brackets if helpful, official APMC names, and verified ICAR source citations.\n"
+            "- Never fabricate numbers, prices, weather data, or citations."
+        )
+    if lang == "hi":
+        return (
+            "TARGET OUTPUT LANGUAGE: HINDI (हिन्दी - Devanagari script ONLY).\n"
+            "- Write ALL natural-language explanations exclusively in natural, clear Devanagari Hindi suitable for Indian farmers (use accurate terms: मंडी, क्विंटल, भंडारण, कटाई, सिंचाई, फफूंद, छिड़काव, आर्द्रता, जोखिम).\n"
+            "- STRICTLY DO NOT answer in English, Hinglish, or Marathi.\n"
+            "- Explain retrieved English ICAR/university guidance accurately in Hindi while preserving exact quantities, units (₹, kg, क्विंटल, °C, मिमी, %), chemical dosages, scientific names in brackets if helpful, official APMC names, and verified ICAR source citations.\n"
+            "- Never fabricate numbers, prices, weather data, or citations."
+        )
+    return (
+        "TARGET OUTPUT LANGUAGE: ENGLISH.\n"
+        "- Write ALL natural-language explanations in clear, concise agricultural English.\n"
+        "- Even if the user asked their question in Hindi or Marathi, respond in English as currently selected in the UI.\n"
+        "- Preserve exact quantities, units, chemical dosages, scientific names, official APMC names, and verified ICAR source citations.\n"
+        "- Never fabricate numbers, prices, weather data, or citations."
+    )
+
+
+def _normalize_level(raw: Any, valid: Tuple[str, ...], default: str) -> str:
+    if isinstance(raw, str):
+        cleaned = raw.strip().lower()
+        for opt in valid:
+            if cleaned == opt.lower():
+                return opt
+        if any(w in cleaned for w in ("high", "उच्च", "जास्त", "अधिक")):
+            return valid[-1] if "High" in valid and valid[-1] == "High" else valid[0]
+        if any(w in cleaned for w in ("moderate", "medium", "मध्यम")):
+            return "Moderate" if "Moderate" in valid else ("Medium" if "Medium" in valid else default)
+        if any(w in cleaned for w in ("low", "कम", "कमी")):
+            return "Low" if "Low" in valid else default
+    return default
+
+
 def calculate_dynamic_risk(
     pct_change: float,
     rain_sum_mm: float,
     rainy_days: int,
     commodity: str,
     temperature_c: float,
-    humidity_pct: float
+    humidity_pct: float,
+    language: str = "en"
 ) -> Tuple[str, float, List[str]]:
     """
     Calculates dynamic composite risk (0-100) based on market price volatility,
     rainfall precipitation threat, humidity rot potential, and crop perishability.
     """
+    lang = normalize_language(language, "en")
     comm_lower = commodity.lower()
     is_perishable = any(c in comm_lower for c in ["tomato", "tamatar", "chilli", "brinjal", "vegetable", "banana", "grape", "guava", "spinach", "apple", "pomegranate"])
     is_semi_storable = any(c in comm_lower for c in ["onion", "kanda", "potato", "batata", "alu", "garlic", "lahsun", "ginger", "turmeric"])
@@ -251,37 +298,77 @@ def calculate_dynamic_risk(
     price_swing = abs(pct_change)
     if price_swing > 20.0:
         risk_score += 30.0
-        risk_factors.append(f"Significant price volatility ({pct_change:+.1f}% forecast shift)")
+        if lang == "hi":
+            risk_factors.append(f"भाव में भारी उतार-चढ़ाव (अनुमानित बदलाव {pct_change:+.1f}%)")
+        elif lang == "mr":
+            risk_factors.append(f"बाजारभावात मोठी चढ-उतार (अपेक्षित बदल {pct_change:+.1f}%)")
+        else:
+            risk_factors.append(f"Significant price volatility ({pct_change:+.1f}% forecast shift)")
     elif price_swing > 10.0:
         risk_score += 18.0
-        risk_factors.append(f"Moderate price fluctuation ({pct_change:+.1f}% forecast movement)")
+        if lang == "hi":
+            risk_factors.append(f"भाव में मध्यम उतार-चढ़ाव (अनुमानित बदलाव {pct_change:+.1f}%)")
+        elif lang == "mr":
+            risk_factors.append(f"बाजारभावात मध्यम चढ-उतार (अपेक्षित बदल {pct_change:+.1f}%)")
+        else:
+            risk_factors.append(f"Moderate price fluctuation ({pct_change:+.1f}% forecast movement)")
 
     # 2. Rainfall & Transit/Harvest Wetting Threat (up to 35 pts)
     if rain_sum_mm >= 25.0:
         risk_score += 35.0
-        risk_factors.append(f"Heavy rainfall ({rain_sum_mm:.1f} mm across {rainy_days} days) threatening harvest damage and transit spoilage")
+        if lang == "hi":
+            risk_factors.append(f"भारी वर्षा ({rainy_days} दिनों में {rain_sum_mm:.1f} मिमी) से कटाई व परिवहन में नुकसान का खतरा")
+        elif lang == "mr":
+            risk_factors.append(f"मुसळधार पाऊस ({rainy_days} दिवसांत {rain_sum_mm:.1f} मिमी) असल्याने काढणी व वाहतुकीत नुकसानाची शक्यता")
+        else:
+            risk_factors.append(f"Heavy rainfall ({rain_sum_mm:.1f} mm across {rainy_days} days) threatening harvest damage and transit spoilage")
     elif rain_sum_mm >= 8.0:
         risk_score += 20.0
-        risk_factors.append(f"Moderate rainfall ({rain_sum_mm:.1f} mm expected) requiring waterproof tarpaulins and drying care")
+        if lang == "hi":
+            risk_factors.append(f"मध्यम वर्षा ({rain_sum_mm:.1f} मिमी) की संभावना — परिवहन में वाटरप्रूफ तिरपाल व सुखाने का ध्यान रखें")
+        elif lang == "mr":
+            risk_factors.append(f"मध्यम पावसाचा ({rain_sum_mm:.1f} मिमी) अंदाज — वाहतुकीत ताडपत्री व पीक वाळवण्याची काळजी घ्या")
+        else:
+            risk_factors.append(f"Moderate rainfall ({rain_sum_mm:.1f} mm expected) requiring waterproof tarpaulins and drying care")
     elif rainy_days >= 3:
         risk_score += 15.0
-        risk_factors.append(f"Intermittent rain over {rainy_days} days creating humid field conditions")
+        if lang == "hi":
+            risk_factors.append(f"{rainy_days} दिनों तक रुक-रुक कर बारिश से खेत में नमी बढ़ेगी")
+        elif lang == "mr":
+            risk_factors.append(f"{rainy_days} दिवस अधूनमधून पावसामुळे शेतात आर्द्रता वाढण्याची शक्यता")
+        else:
+            risk_factors.append(f"Intermittent rain over {rainy_days} days creating humid field conditions")
 
     # 3. Perishability & Humidity Disease Threat (up to 20 pts)
     if is_perishable:
         risk_score += 15.0
         if humidity_pct > 75:
             risk_score += 10.0
-            risk_factors.append(f"High humidity ({humidity_pct}%) accelerates spoilage in perishable {commodity}")
+            if lang == "hi":
+                risk_factors.append(f"अधिक आर्द्रता ({humidity_pct}%) से जल्दी खराब होने वाली {commodity} फसल में सड़न तेजी से बढ़ती है")
+            elif lang == "mr":
+                risk_factors.append(f"जास्त आर्द्रतेमुळे ({humidity_pct}%) नाशवंत {commodity} पिकाची नासाडी वेगाने वाढू शकते")
+            else:
+                risk_factors.append(f"High humidity ({humidity_pct}%) accelerates spoilage in perishable {commodity}")
     elif is_semi_storable:
         if humidity_pct > 80 and rain_sum_mm > 5.0:
             risk_score += 12.0
-            risk_factors.append(f"High humidity ({humidity_pct}%) combined with moisture increases bulb/tuber rot risk in storage")
+            if lang == "hi":
+                risk_factors.append(f"अधिक नमी ({humidity_pct}%) और बारिश से भंडारण में कंद सड़न का जोखिम बढ़ता है")
+            elif lang == "mr":
+                risk_factors.append(f"जास्त आर्द्रता ({humidity_pct}%) आणि पावसामुळे साठवणुकीत सड व बुरशीचा धोका वाढतो")
+            else:
+                risk_factors.append(f"High humidity ({humidity_pct}%) combined with moisture increases bulb/tuber rot risk in storage")
 
     # 4. Temperature Extremes (up to 10 pts)
     if temperature_c > 38.0:
         risk_score += 10.0
-        risk_factors.append(f"High ambient heat ({temperature_c}°C) accelerates moisture loss and wilting")
+        if lang == "hi":
+            risk_factors.append(f"अत्यधिक गर्मी ({temperature_c}°C) से नमी घटने और मुरझाने का खतरा")
+        elif lang == "mr":
+            risk_factors.append(f"तीव्र उष्णतेमुळे ({temperature_c}°C) मालातील ओलावा कमी होऊन माल कोमेजण्याचा धोका")
+        else:
+            risk_factors.append(f"High ambient heat ({temperature_c}°C) accelerates moisture loss and wilting")
 
     risk_score = min(100.0, max(5.0, risk_score))
 
@@ -304,13 +391,14 @@ def generate_dynamic_grounded_advisory(
     weather_data: Dict[str, Any],
     rag_context: Dict[str, Any],
     nearby_markets: List[Dict[str, Any]],
-    user_query: Optional[str] = None
+    user_query: Optional[str] = None,
+    language: str = "en"
 ) -> Dict[str, Any]:
     """
-    Synthesizes real data signals into a fully tailored, dynamic recommendation.
-    Every sentence is dynamically constructed from exact mathematical metrics,
-    empirical price changes, Open-Meteo forecasts, and verified RAG excerpts.
+    Synthesizes real data signals into a fully tailored, dynamic recommendation
+    localized cleanly into English ('en'), Hindi ('hi'), or Marathi ('mr').
     """
+    lang = normalize_language(language, "en")
     summary = xgboost_data.get("summary", {})
     current_price = float(summary.get("current_price") or xgboost_data.get("last_actual_price") or 0.0)
     forecast_points = xgboost_data.get("forecast") or []
@@ -323,14 +411,14 @@ def generate_dynamic_grounded_advisory(
     weather_curr = weather_data.get("current") or {}
     temp_now = float(weather_curr.get("temperature", 26.5))
     humidity_now = float(weather_curr.get("humidity", 68.0))
-    weather_desc = weather_curr.get("weather_condition", "Partly cloudy")
+    weather_desc = weather_curr.get("condition") or weather_curr.get("weather_condition") or "Partly cloudy"
 
     weather_signals = xgboost_data.get("weather_signals") or summary
     rain_sum = float(weather_signals.get("rainfall_sum_mm") or summary.get("total_upcoming_rain_mm") or 0.0)
     rainy_days = int(weather_signals.get("rainy_days_count") or summary.get("rainy_days_count") or 0)
 
-    eval_metrics = xgboost_data.get("evaluation_metrics") or {}
-    mape = float(eval_metrics.get("mape_percent") or 14.5)
+    eval_metrics = xgboost_data.get("evaluation_metrics") or xgboost_data.get("metrics") or {}
+    mape = float(eval_metrics.get("mape_percent") or eval_metrics.get("mape") or 14.5)
     mae = float(eval_metrics.get("mae") or (current_price * (mape / 100.0)))
 
     rag_sources = rag_context.get("sources", [])
@@ -351,7 +439,8 @@ def generate_dynamic_grounded_advisory(
         rainy_days=rainy_days,
         commodity=commodity,
         temperature_c=temp_now,
-        humidity_pct=humidity_now
+        humidity_pct=humidity_now,
+        language=lang
     )
 
     # 1. Dynamic Nearby Market Arbitrage Analysis
@@ -366,160 +455,396 @@ def generate_dynamic_grounded_advisory(
 
         if price_diff > 40.0 and top_nearby["market_name"].lower() != city.lower():
             best_nearby = top_nearby
-            est_transport = round(top_nearby["distance_km"] * 1.8, 1)  # approx transport cost ₹/q
+            est_transport = round(top_nearby["distance_km"] * 1.8, 1)
             net_gain = round(price_diff - est_transport, 1)
-            market_analysis_sentences.append(
-                f"Nearby {top_nearby['market_name']} (~{top_nearby['distance_km']} km away) is currently trading at ₹{top_nearby['modal_price']:,.2f}/q, "
-                f"offering a ₹{price_diff:,.2f}/q gross premium over {city} APMC (estimated net advantage ~₹{net_gain:,.2f}/q after transport)."
-            )
+            if lang == "hi":
+                market_analysis_sentences.append(
+                    f"निकटवर्ती {top_nearby['market_name']} (~{top_nearby['distance_km']} किमी दूर) में वर्तमान भाव ₹{top_nearby['modal_price']:,.2f}/क्विंटल है, "
+                    f"जो {city} APMC से ₹{price_diff:,.2f}/क्विंटल अधिक है (परिवहन के बाद अनुमानित शुद्ध लाभ ~₹{net_gain:,.2f}/क्विंटल)।"
+                )
+            elif lang == "mr":
+                market_analysis_sentences.append(
+                    f"जवळच्या {top_nearby['market_name']} (~{top_nearby['distance_km']} किमी अंतर) येथे सध्या ₹{top_nearby['modal_price']:,.2f}/क्विंटल दर असून "
+                    f"{city} APMC पेक्षा ₹{price_diff:,.2f}/क्विंटल जास्त दर मिळत आहे (वाहतूक खर्च वजा जाता अंदाजे निव्वळ फायदा ~₹{net_gain:,.2f}/क्विंटल)."
+                )
+            else:
+                market_analysis_sentences.append(
+                    f"Nearby {top_nearby['market_name']} (~{top_nearby['distance_km']} km away) is currently trading at ₹{top_nearby['modal_price']:,.2f}/q, "
+                    f"offering a ₹{price_diff:,.2f}/q gross premium over {city} APMC (estimated net advantage ~₹{net_gain:,.2f}/q after transport)."
+                )
         elif price_diff < -40.0:
+            if lang == "hi":
+                market_analysis_sentences.append(
+                    f"{city} APMC (₹{current_price:,.2f}/क्विंटल) वर्तमान में क्षेत्रीय समूह की सर्वाधिक भाव देने वाली मंडी है, "
+                    f"जो {top_nearby['market_name']} से ₹{abs(price_diff):,.2f}/क्विंटल अधिक है।"
+                )
+            elif lang == "mr":
+                market_analysis_sentences.append(
+                    f"{city} APMC (₹{current_price:,.2f}/क्विंटल) सध्या परिसरातील सर्वाधिक दर देणारी बाजार समिती असून "
+                    f"{top_nearby['market_name']} पेक्षा ₹{abs(price_diff):,.2f}/क्विंटल जास्त भाव मिळत आहे."
+                )
+            else:
+                market_analysis_sentences.append(
+                    f"{city} APMC (₹{current_price:,.2f}/q) is currently the highest-paying mandi in the {top_nearby.get('district', 'local')} cluster, "
+                    f"trading ₹{abs(price_diff):,.2f}/q above {top_nearby['market_name']}."
+                )
+        else:
+            if lang == "hi":
+                market_analysis_sentences.append(
+                    f"40 किमी के दायरे की नजदीकी मंडियों (जैसे {top_nearby['market_name']} ₹{top_nearby['modal_price']:,.2f}/क्विंटल) और {city} APMC (₹{current_price:,.2f}/क्विंटल) के भाव लगभग समान स्तर पर हैं।"
+                )
+            elif lang == "mr":
+                market_analysis_sentences.append(
+                    f"४० किमी परिघातील जवळच्या बाजार समित्यांमध्ये (उदा. {top_nearby['market_name']} ₹{top_nearby['modal_price']:,.2f}/क्विंटल) आणि {city} APMC (₹{current_price:,.2f}/क्विंटल) येथे भाव जवळपास समपातळीवर आहेत."
+                )
+            else:
+                market_analysis_sentences.append(
+                    f"Modal prices across nearby mandis within 40 km (including {top_nearby['market_name']} at ₹{top_nearby['modal_price']:,.2f}/q) "
+                    f"are in close equilibrium with {city} APMC (₹{current_price:,.2f}/q)."
+                )
+    else:
+        if lang == "hi":
             market_analysis_sentences.append(
-                f"{city} APMC (₹{current_price:,.2f}/q) is currently the highest-paying mandi in the {top_nearby.get('district', 'local')} cluster, "
-                f"trading ₹{abs(price_diff):,.2f}/q above {top_nearby['market_name']}."
+                f"क्षेत्रीय मूल्य तुलना के लिए 40 किमी परिधि में {len(nearby_markets)} नजदीकी APMC मंडियों की निगरानी की जा रही है।"
+            )
+        elif lang == "mr":
+            market_analysis_sentences.append(
+                f"प्रादेशिक दर तुलनेसाठी ४० किमी परिसरातील {len(nearby_markets)} जवळच्या APMC बाजार समित्यांचे निरीक्षण सुरू आहे."
             )
         else:
             market_analysis_sentences.append(
-                f"Modal prices across nearby mandis within 40 km (including {top_nearby['market_name']} at ₹{top_nearby['modal_price']:,.2f}/q) "
-                f"are in close equilibrium with {city} APMC (₹{current_price:,.2f}/q)."
+                f"Tracking {len(nearby_markets)} adjacent APMC mandis within a 40 km perimeter to provide regional price arbitrage."
             )
-    else:
-        market_analysis_sentences.append(
-            f"Tracking {len(nearby_markets)} adjacent APMC mandis within a 40 km perimeter to provide regional price arbitrage."
-        )
 
     market_analysis = " ".join(market_analysis_sentences)
 
     # 2. Dynamic Price Forecast Summary
-    price_forecast_summary = (
-        f"XGBoost regressor trained on {data_points_found} historical records forecasts {commodity} in {city} "
-        f"moving from ₹{current_price:,.2f}/q to ₹{target_price:,.2f}/q over the next {days} days "
-        f"({'+' if pct_change >= 0 else ''}{pct_change:.2f}% trend: {direction}). "
-        f"Historical validation indicates an expected error margin of ±₹{mae:,.2f}/q (MAPE {mape:.2f}%)."
-    )
-
-    # 3. Dynamic Weather Impact
-    weather_sentences = [
-        f"Current sensor readings at {city} coordinates report {temp_now}°C, {humidity_now}% relative humidity ({weather_desc})."
-    ]
-    if rain_sum >= 20.0:
-        weather_sentences.append(
-            f"Open-Meteo predicts substantial cumulative rainfall of {rain_sum:.1f} mm across {rainy_days} rainy days in the upcoming {days}-day period. "
-            f"This creates heightened post-harvest moisture risks and is likely to temporarily restrict local mandi arrivals."
+    if lang == "hi":
+        dir_label = "तेज़ी" if direction == "UP" else ("गिरावट" if direction == "DOWN" else "स्थिर")
+        price_forecast_summary = (
+            f"{data_points_found} ऐतिहासिक मंडी रिकॉर्ड्स पर प्रशिक्षित XGBoost मॉडल के अनुसार, {city} में {commodity} का भाव अगले {days} दिनों में "
+            f"₹{current_price:,.2f}/क्विंटल से ₹{target_price:,.2f}/क्विंटल तक जाने का अनुमान है "
+            f"({'+' if pct_change >= 0 else ''}{pct_change:.2f}% {dir_label})। अनुमानित त्रुटि सीमा ±₹{mae:,.2f}/क्विंटल (MAPE {mape:.2f}%) है।"
         )
-    elif rain_sum >= 5.0:
-        weather_sentences.append(
-            f"Moderate rainfall of {rain_sum:.1f} mm is anticipated over {rainy_days} days. "
-            f"Farmers should plan harvest windows during dry intervals and ensure waterproof tarpaulins during transit."
+    elif lang == "mr":
+        dir_label = "वाढ" if direction == "UP" else ("घट" if direction == "DOWN" else "स्थिर")
+        price_forecast_summary = (
+            f"{data_points_found} ऐतिहासिक नोंदींवर आधारित XGBoost मॉडेलनुसार, {city} येथे {commodity} चा भाव पुढील {days} दिवसांत "
+            f"₹{current_price:,.2f}/क्विंटल वरून ₹{target_price:,.2f}/क्विंटल होण्याचा अंदाज आहे "
+            f"({'+' if pct_change >= 0 else ''}{pct_change:.2f}% कल: {dir_label}). अंदाजित फरक ±₹{mae:,.2f}/क्विंटल (MAPE {mape:.2f}%) आहे."
         )
     else:
-        weather_sentences.append(
-            f"Dry, stable conditions with minimal rainfall ({rain_sum:.1f} mm) are expected over the next {days} days, "
-            f"offering an optimal window for field harvesting, sun-curing, and open-bed mandi transport."
+        price_forecast_summary = (
+            f"XGBoost regressor trained on {data_points_found} historical records forecasts {commodity} in {city} "
+            f"moving from ₹{current_price:,.2f}/q to ₹{target_price:,.2f}/q over the next {days} days "
+            f"({'+' if pct_change >= 0 else ''}{pct_change:.2f}% trend: {direction}). "
+            f"Historical validation indicates an expected error margin of ±₹{mae:,.2f}/q (MAPE {mape:.2f}%)."
         )
+
+    # 3. Dynamic Weather Impact
+    if lang == "hi":
+        weather_sentences = [
+            f"{city} में वर्तमान तापमान {temp_now}°C और सापेक्ष आर्द्रता {humidity_now}% ({weather_desc}) है।"
+        ]
+        if rain_sum >= 20.0:
+            weather_sentences.append(
+                f"Open-Meteo आगामी {days} दिनों में {rainy_days} वर्षा दिवसों में कुल {rain_sum:.1f} मिमी भारी बारिश का अनुमान देता है। "
+                f"इससे कटाई के बाद नमी व सड़न का जोखिम बढ़ता है और मंडी आवक सीमित हो सकती है।"
+            )
+        elif rain_sum >= 5.0:
+            weather_sentences.append(
+                f"आगामी {rainy_days} दिनों में {rain_sum:.1f} मिमी मध्यम बारिश की संभावना है। सूखे अंतराल में कटाई करें और परिवहन में तिरपाल का उपयोग करें।"
+            )
+        else:
+            weather_sentences.append(
+                f"आगामी {days} दिनों में मौसम शुष्क व स्थिर ({rain_sum:.1f} मिमी वर्षा) रहने का अनुमान है, जो कटाई, क्योरिंग और मंडी परिवहन के लिए उत्तम है।"
+            )
+    elif lang == "mr":
+        weather_sentences = [
+            f"{city} येथे सध्याचे तापमान {temp_now}°C आणि सापेक्ष आर्द्रता {humidity_now}% ({weather_desc}) आहे."
+        ]
+        if rain_sum >= 20.0:
+            weather_sentences.append(
+                f"Open-Meteo नुसार पुढील {days} दिवसांत {rainy_days} पावसाळी दिवसांमध्ये एकूण {rain_sum:.1f} मिमी मुसळधार पावसाचा अंदाज आहे. "
+                f"यामुळे काढणीनंतर ओलावा व सडण्याचा धोका वाढू शकतो आणि बाजार आवक मर्यादित राहू शकते."
+            )
+        elif rain_sum >= 5.0:
+            weather_sentences.append(
+                f"पुढील {rainy_days} दिवसांत {rain_sum:.1f} मिमी मध्यम पाऊस अपेक्षित आहे. कोरड्या हवामानात काढणी करा आणि वाहतुकीत ताडपत्री वापरा."
+            )
+        else:
+            weather_sentences.append(
+                f"पुढील {days} दिवसांत हवामान कोरडे व स्थिर ({rain_sum:.1f} मिमी पाऊस) राहील, जे काढणी, क्युरिंग आणि बाजार वाहतुकीसाठी अनुकूल आहे."
+            )
+    else:
+        weather_sentences = [
+            f"Current sensor readings at {city} coordinates report {temp_now}°C, {humidity_now}% relative humidity ({weather_desc})."
+        ]
+        if rain_sum >= 20.0:
+            weather_sentences.append(
+                f"Open-Meteo predicts substantial cumulative rainfall of {rain_sum:.1f} mm across {rainy_days} rainy days in the upcoming {days}-day period. "
+                f"This creates heightened post-harvest moisture risks and is likely to temporarily restrict local mandi arrivals."
+            )
+        elif rain_sum >= 5.0:
+            weather_sentences.append(
+                f"Moderate rainfall of {rain_sum:.1f} mm is anticipated over {rainy_days} days. "
+                f"Farmers should plan harvest windows during dry intervals and ensure waterproof tarpaulins during transit."
+            )
+        else:
+            weather_sentences.append(
+                f"Dry, stable conditions with minimal rainfall ({rain_sum:.1f} mm) are expected over the next {days} days, "
+                f"offering an optimal window for field harvesting, sun-curing, and open-bed mandi transport."
+            )
     weather_impact = " ".join(weather_sentences)
 
     # 4. Dynamic Agronomic Guidance from RAG Chunks
     primary_chunk = rag_chunks[0] if rag_chunks else None
-    primary_inst = primary_chunk["institution"] if primary_chunk else "ICAR / Directorate of Onion & Garlic Research"
+    primary_inst = primary_chunk["institution"] if primary_chunk else "ICAR / State Agricultural Universities"
     primary_text = primary_chunk["text"] if primary_chunk else ""
 
     crop_guidance_parts = []
     if primary_text:
-        # Extract the most relevant agronomic guidance sentences from the top RAG chunk
         clean_text = primary_text.replace("\n", " ").strip()
-        crop_guidance_parts.append(f"According to {primary_inst} guidelines:")
-        crop_guidance_parts.append(clean_text)
+        if lang == "hi":
+            crop_guidance_parts.append(f"{primary_inst} के संदर्भ दिशानिर्देश ({primary_chunk.get('source', 'ICAR')}):")
+            crop_guidance_parts.append(clean_text)
+        elif lang == "mr":
+            crop_guidance_parts.append(f"{primary_inst} चे संदर्भ मार्गदर्शक तत्त्वे ({primary_chunk.get('source', 'ICAR')}):")
+            crop_guidance_parts.append(clean_text)
+        else:
+            crop_guidance_parts.append(f"According to {primary_inst} guidelines:")
+            crop_guidance_parts.append(clean_text)
     else:
-        crop_guidance_parts.append(
-            f"Follow standard ICAR post-harvest protocols: ensure proper field curing, grading by size/quality, "
-            f"and storage in well-ventilated structures with 65-70% RH."
-        )
+        if lang == "hi":
+            crop_guidance_parts.append(
+                "मानक ICAR कटाई-उपरांत प्रोटोकॉल अपनाएं: फसल को अच्छी तरह सुखाएं, आकार/गुणवत्ता के अनुसार ग्रेडिंग करें और 65-70% सापेक्ष आर्द्रता वाले हवादार भंडारण में रखें।"
+            )
+        elif lang == "mr":
+            crop_guidance_parts.append(
+                "मानक ICAR काढणीपश्चात नियमांचे पालन करा: माल योग्य प्रकारे सुकवून प्रतवारी करा आणि ६५-७०% सापेक्ष आर्द्रता असलेल्या हवेशीर गोदामात साठवा."
+            )
+        else:
+            crop_guidance_parts.append(
+                "Follow standard ICAR post-harvest protocols: ensure proper field curing, grading by size/quality, "
+                "and storage in well-ventilated structures with 65-70% RH."
+            )
     crop_advice = " ".join(crop_guidance_parts)
 
     # 5. Synthesis: Core Actionable Recommendation, Dynamic Reason & Actions
     comm_lower = commodity.lower()
     is_perishable = any(c in comm_lower for c in ["tomato", "tamatar", "chilli", "brinjal", "vegetable", "banana", "grape", "guava", "spinach", "apple", "pomegranate"])
     is_semi_storable = any(c in comm_lower for c in ["onion", "kanda", "potato", "batata", "alu", "garlic", "lahsun", "ginger", "turmeric"])
+    best_market_name = best_nearby["market_name"] if best_nearby else f"{city} APMC"
 
     if direction == "UP" and pct_change >= 4.0:
         if is_perishable:
-            recommendation = f"Stagger {commodity} harvest over the next 3–5 days to sell at the rising ₹{target_price:,.2f}/q price peak while avoiding over-ripening."
-            reason = (
-                f"XGBoost forecasts a {pct_change:+.1f}% price gain from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q. "
-                f"Since {commodity} is perishable, harvest at breaker/turning stage in batches to maximize realized rates."
-            )
-            best_market_name = best_nearby["market_name"] if best_nearby else city
-            suggested_action = (
-                f"1. Harvest early morning at breaker stage to maximize shelf life.\n"
-                f"2. Grade into A/B categories; dispatch Grade-A to {best_market_name} APMC.\n"
-                f"3. Use plastic crates rather than gunny bags to prevent compression bruising in transit."
-            )
-        elif is_semi_storable:
-            best_market_name = best_nearby["market_name"] if best_nearby else city
-            if rain_sum >= 10.0:
-                recommendation = f"Hold well-cured {commodity} in dry ventilated storage to capture the forecasted ₹{target_price:,.2f}/q rise, keeping produce strictly protected from {rain_sum:.1f} mm rain."
-                reason = (
-                    f"XGBoost projects an upward price trajectory (+{pct_change:.1f}% to ₹{target_price:,.2f}/q). "
-                    f"Rainfall ({rain_sum:.1f} mm) is expected to restrict mandi arrivals, pushing spot rates higher; however, stored stock must remain dry to avoid fungal neck rot."
-                )
+            if lang == "hi":
+                recommendation = f"अधिक पकने से बचाते हुए अगले 3–5 दिनों में चरणबद्ध कटाई करें ताकि ₹{target_price:,.2f}/क्विंटल के बढ़ते भाव का लाभ मिल सके।"
+                reason = f"XGBoost ₹{current_price:,.2f} से ₹{target_price:,.2f}/क्विंटल ({pct_change:+.1f}%) की बढ़ोतरी दर्शाता है। {commodity} जल्दी खराब होने वाली फसल है, अतः बैच में कटाई करें।"
                 suggested_action = (
-                    f"1. Secure storage structures (Kanda Chawl) against rain seepage and maintain 65–70% relative humidity.\n"
-                    f"2. Avoid distress selling on wet days when mandi arrivals drop.\n"
-                    f"3. Target dispatch around Day {min(days, 8)} to {best_market_name} APMC."
+                    f"1. अधिक शेल्फ लाइफ के लिए सुबह जल्दी ब्रेकर अवस्था में कटाई करें।\n"
+                    f"2. ग्रेड A और B में छंटाई कर ग्रेड-A माल {best_market_name} भेजें।\n"
+                    f"3. परिवहन में दबाव से बचाव के लिए बोरी के बजाय प्लास्टिक क्रेट का उपयोग करें।"
+                )
+            elif lang == "mr":
+                recommendation = f"अधिक पिकणे टाळून पुढील ३–५ दिवसांत टप्प्याटप्प्याने काढणी करा जेणेकरून ₹{target_price:,.2f}/क्विंटल या वाढणाऱ्या दराचा फायदा मिळेल."
+                reason = f"XGBoost नुसार भाव ₹{current_price:,.2f} वरून ₹{target_price:,.2f}/क्विंटल ({pct_change:+.1f}%) वाढण्याची शक्यता आहे. {commodity} नाशवंत पीक असल्याने टप्प्याने काढणी उपयुक्त ठरेल."
+                suggested_action = (
+                    f"1. टिकवणक्षमता वाढवण्यासाठी सकाळी लवकर ब्रेकर अवस्थेत काढणी करा.\n"
+                    f"2. अ/ब प्रतवारी करून दर्जेदार माल {best_market_name} येथे पाठवा.\n"
+                    f"3. वाहतुकीदरम्यान नुकसान टाळण्यासाठी पोत्यांऐवजी प्लास्टिक क्रेट्स वापरा."
                 )
             else:
-                recommendation = f"Hold {commodity} in ventilated farm storage over the {days}-day horizon to capture the projected +{pct_change:.1f}% price appreciation (target ₹{target_price:,.2f}/q)."
+                recommendation = f"Stagger {commodity} harvest over the next 3–5 days to sell at the rising ₹{target_price:,.2f}/q price peak while avoiding over-ripening."
                 reason = (
-                    f"XGBoost forecasts a steady upward movement from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q. "
-                    f"Dry weather ({rain_sum:.1f} mm rain) provides ideal low-risk storage and transit conditions."
+                    f"XGBoost forecasts a {pct_change:+.1f}% price gain from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q. "
+                    f"Since {commodity} is perishable, harvest at breaker/turning stage in batches to maximize realized rates."
                 )
                 suggested_action = (
-                    f"1. Ensure bulbs/tubers are cured with dry thin necks before holding in storage.\n"
-                    f"2. Monitor daily APMC arrival volumes in {city} and adjacent mandis.\n"
-                    f"3. Dispatch in tranches as prices approach the target ₹{target_price:,.2f}/q level."
+                    f"1. Harvest early morning at breaker stage to maximize shelf life.\n"
+                    f"2. Grade into A/B categories; dispatch Grade-A to {best_market_name}.\n"
+                    f"3. Use plastic crates rather than gunny bags to prevent compression bruising in transit."
                 )
+        elif is_semi_storable:
+            if rain_sum >= 10.0:
+                if lang == "hi":
+                    recommendation = f"अच्छी तरह सुखाए गए {commodity} को {rain_sum:.1f} मिमी बारिश से सुरक्षित सूखे हवादार भंडारण में रोकें ताकि ₹{target_price:,.2f}/क्विंटल के उच्च भाव का लाभ मिले।"
+                    reason = f"XGBoost +{pct_change:.1f}% तेजी (₹{target_price:,.2f}/क्विंटल) दर्शाता है और बारिश ({rain_sum:.1f} मिमी) से मंडी आवक घटने पर भाव और मजबूत हो सकते हैं; माल को नमी से बचाना आवश्यक है।"
+                    suggested_action = (
+                        f"1. भंडारण स्थल (कांदा चाळ) को बारिश के पानी से बचाएं और 65–70% आर्द्रता रखें।\n"
+                        f"2. गीले दिनों में कम भाव पर हड़बड़ी में बिक्री न करें।\n"
+                        f"3. लगभग {min(days, 8)}वें दिन {best_market_name} में बिक्री का लक्ष्य रखें।"
+                    )
+                elif lang == "mr":
+                    recommendation = f"चांगला सुकवलेला {commodity} माल {rain_sum:.1f} मिमी पावसापासून सुरक्षित व कोरड्या कांदा चाळीत साठवा जेणेकरून ₹{target_price:,.2f}/क्विंटल दराचा लाभ मिळेल."
+                    reason = f"XGBoost +{pct_change:.1f}% दरवाढ (₹{target_price:,.2f}/क्विंटल) दाखवतो आणि पावसामुळे ({rain_sum:.1f} मिमी) आवक घटून दर वाढतील; मात्र माल कोरडा ठेवणे गरजेचे आहे."
+                    suggested_action = (
+                        f"1. कांदा चाळ किंवा गोदाम पावसाच्या पाण्यापासून सुरक्षित ठेवा आणि ६५–७०% आर्द्रता राखा.\n"
+                        f"2. पावसाळी दिवशी घाईघाईत कमी भावात विक्री टाळा.\n"
+                        f"3. अंदाजे {min(days, 8)}व्या दिवशी {best_market_name} येथे विक्रीचे नियोजन करा."
+                    )
+                else:
+                    recommendation = f"Hold well-cured {commodity} in dry ventilated storage to capture the forecasted ₹{target_price:,.2f}/q rise, keeping produce strictly protected from {rain_sum:.1f} mm rain."
+                    reason = (
+                        f"XGBoost projects an upward price trajectory (+{pct_change:.1f}% to ₹{target_price:,.2f}/q). "
+                        f"Rainfall ({rain_sum:.1f} mm) is expected to restrict mandi arrivals, pushing spot rates higher; however, stored stock must remain dry to avoid fungal neck rot."
+                    )
+                    suggested_action = (
+                        f"1. Secure storage structures (Kanda Chawl) against rain seepage and maintain 65–70% relative humidity.\n"
+                        f"2. Avoid distress selling on wet days when mandi arrivals drop.\n"
+                        f"3. Target dispatch around Day {min(days, 8)} to {best_market_name}."
+                    )
+            else:
+                if lang == "hi":
+                    recommendation = f"+{pct_change:.1f}% संभावित मूल्य वृद्धि (लक्ष्य ₹{target_price:,.2f}/क्विंटल) पाने के लिए {days}-दिन अवधि तक हवादार भंडारण में {commodity} रोकें।"
+                    reason = f"XGBoost ₹{current_price:,.2f} से ₹{target_price:,.2f}/क्विंटल तक स्थिर तेजी दर्शाता है। शुष्क मौसम ({rain_sum:.1f} मिमी वर्षा) सुरक्षित भंडारण के अनुकूल है।"
+                    suggested_action = (
+                        f"1. भंडारण से पहले फसल अच्छी तरह क्योर व सूखी गर्दन वाली हो यह सुनिश्चित करें।\n"
+                        f"2. {city} व नजदीकी मंडियों में दैनिक आवक व भाव की निगरानी करें।\n"
+                        f"3. ₹{target_price:,.2f}/क्विंटल के पास पहुंचने पर चरणबद्ध बिक्री करें।"
+                    )
+                elif lang == "mr":
+                    recommendation = f"+{pct_change:.1f}% अपेक्षित भाववाढीचा (लक्ष्य ₹{target_price:,.2f}/क्विंटल) लाभ घेण्यासाठी {days} दिवसांच्या कालावधीसाठी हवेशीर गोदामात {commodity} माल राखून ठेवा."
+                    reason = f"XGBoost ₹{current_price:,.2f} वरून ₹{target_price:,.2f}/क्विंटल पर्यंत स्थिर दरवाढ दाखवतो. कोरडे हवामान ({rain_sum:.1f} मिमी पाऊस) साठवणुकीसाठी उत्तम आहे."
+                    suggested_action = (
+                        f"1. साठवणुकीपूर्वी माल योग्यरीत्या सुकलेला (क्युअर केलेला) असल्याची खात्री करा.\n"
+                        f"2. {city} आणि शेजारील बाजार समित्यांमधील दैनंदिन आवक व दरांवर लक्ष ठेवा.\n"
+                        f"3. दर ₹{target_price:,.2f}/क्विंटल जवळ आल्यावर टप्प्याटप्प्याने विक्री करा."
+                    )
+                else:
+                    recommendation = f"Hold {commodity} in ventilated farm storage over the {days}-day horizon to capture the projected +{pct_change:.1f}% price appreciation (target ₹{target_price:,.2f}/q)."
+                    reason = (
+                        f"XGBoost forecasts a steady upward movement from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q. "
+                        f"Dry weather ({rain_sum:.1f} mm rain) provides ideal low-risk storage and transit conditions."
+                    )
+                    suggested_action = (
+                        f"1. Ensure bulbs/tubers are cured with dry thin necks before holding in storage.\n"
+                        f"2. Monitor daily APMC arrival volumes in {city} and adjacent mandis.\n"
+                        f"3. Dispatch in tranches as prices approach the target ₹{target_price:,.2f}/q level."
+                    )
         else:
-            recommendation = f"Hold {commodity} grain stock in airtight/hermetic storage to benefit from the +{pct_change:.1f}% price gain up to ₹{target_price:,.2f}/q."
-            reason = f"XGBoost forecasts commodity prices strengthening from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q with strong market demand."
-            suggested_action = (
-                f"1. Confirm seed moisture is strictly below 10-12%.\n"
-                f"2. Store on wooden pallets away from damp floors.\n"
-                f"3. Release stock in tranches when local prices cross ₹{target_price:,.2f}/q."
-            )
+            if lang == "hi":
+                recommendation = f"₹{target_price:,.2f}/क्विंटल (+{pct_change:.1f}%) के संभावित लाभ के लिए {commodity} को नमी-रोधी सुरक्षित भंडारण में रखें।"
+                reason = f"मजबूत मंडी मांग के साथ XGBoost ₹{current_price:,.2f} से ₹{target_price:,.2f}/क्विंटल की मजबूती दर्शाता है।"
+                suggested_action = (
+                    f"1. सुनिश्चित करें कि दाने की नमी 10-12% से कम हो।\n"
+                    f"2. नमी वाले फर्श से दूर लकड़ी के पैलेट पर भंडारण करें।\n"
+                    f"3. स्थानीय भाव ₹{target_price:,.2f}/क्विंटल पार करने पर चरणबद्ध बिक्री करें।"
+                )
+            elif lang == "mr":
+                recommendation = f"₹{target_price:,.2f}/क्विंटल (+{pct_change:.1f}%) वाढीचा फायदा मिळवण्यासाठी {commodity} धान्य साठा कोरड्या व हवाबंद गोदामात ठेवा."
+                reason = f"चांगल्या मागणीमुळे XGBoost नुसार भाव ₹{current_price:,.2f} वरून ₹{target_price:,.2f}/क्विंटल पर्यंत मजबूत होण्याचा अंदाज आहे."
+                suggested_action = (
+                    f"1. धान्यातील ओलावा १०-१२% पेक्षा कमी असल्याची खात्री करा.\n"
+                    f"2. ओलसर जमिनीपासून दूर लाकडी फळ्यांवर गोण्या रचाव्यात.\n"
+                    f"3. स्थानिक दर ₹{target_price:,.2f}/क्विंटल ओलांडल्यावर टप्प्याने विक्री करा."
+                )
+            else:
+                recommendation = f"Hold {commodity} grain stock in airtight/hermetic storage to benefit from the +{pct_change:.1f}% price gain up to ₹{target_price:,.2f}/q."
+                reason = f"XGBoost forecasts commodity prices strengthening from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q with strong market demand."
+                suggested_action = (
+                    f"1. Confirm seed moisture is strictly below 10-12%.\n"
+                    f"2. Store on wooden pallets away from damp floors.\n"
+                    f"3. Release stock in tranches when local prices cross ₹{target_price:,.2f}/q."
+                )
 
     elif direction == "DOWN" and pct_change <= -4.0:
-        recommendation = f"Market available {commodity} stock promptly at current ₹{current_price:,.2f}/q rates to protect against the projected -{abs(pct_change):.1f}% price decline."
-        reason = (
-            f"XGBoost forecasts prices softening from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q over {days} days. "
-            f"Selling existing marketable inventory now eliminates price depreciation risk."
-        )
-        nearby_comp_text = f"{best_nearby['market_name']} (currently ₹{best_nearby['modal_price']:,.2f}/q)" if (best_nearby and best_nearby.get('modal_price') is not None) else "neighboring mandis"
-        suggested_action = (
-            f"1. Sort and grade available harvest immediately.\n"
-            f"2. Compare spot rates with {nearby_comp_text}.\n"
-            f"3. Dispatch without holding to realize the current higher modal rate of ₹{current_price:,.2f}/q."
-        )
+        if lang == "hi":
+            recommendation = f"संभावित -{abs(pct_change):.1f}% गिरावट से बचने के लिए उपलब्ध {commodity} स्टॉक को वर्तमान ₹{current_price:,.2f}/क्विंटल पर शीघ्र बेचें।"
+            reason = f"XGBoost अगले {days} दिनों में भाव ₹{current_price:,.2f} से घटकर ₹{target_price:,.2f}/क्विंटल होने का अनुमान दिखाता है। अभी बेचने से नुकसान टाला जा सकता है।"
+            nearby_comp_text = f"{best_nearby['market_name']} (वर्तमान ₹{best_nearby['modal_price']:,.2f}/क्विंटल)" if (best_nearby and best_nearby.get('modal_price') is not None) else "नजदीकी मंडियों"
+            suggested_action = (
+                f"1. तैयार फसल की तुरंत छंटाई और ग्रेडिंग करें।\n"
+                f"2. {nearby_comp_text} के ताजा भावों से तुलना करें।\n"
+                f"3. वर्तमान ₹{current_price:,.2f}/क्विंटल दर पाने के लिए बिना देरी के मंडी भेजें।"
+            )
+        elif lang == "mr":
+            recommendation = f"अपेक्षित -{abs(pct_change):.1f}% घसरणीपासून बचाव करण्यासाठी उपलब्ध {commodity} माल सध्याच्या ₹{current_price:,.2f}/क्विंटल दराने तात्काळ विका."
+            reason = f"XGBoost नुसार पुढील {days} दिवसांत भाव ₹{current_price:,.2f} वरून ₹{target_price:,.2f}/क्विंटल पर्यंत कमी होण्याचा अंदाज आहे. लगेच विक्री केल्यास तोटा टळेल."
+            nearby_comp_text = f"{best_nearby['market_name']} (सध्याचा दर ₹{best_nearby['modal_price']:,.2f}/क्विंटल)" if (best_nearby and best_nearby.get('modal_price') is not None) else "शेजारील बाजार समित्या"
+            suggested_action = (
+                f"1. तयार मालाची ताबडतोब प्रतवारी व ग्रेडिंग करा.\n"
+                f"2. {nearby_comp_text} येथील दरांशी तुलना करा.\n"
+                f"3. सध्याचा ₹{current_price:,.2f}/क्विंटल दर मिळवण्यासाठी साठवणूक न करता विक्रीस पाठवा."
+            )
+        else:
+            recommendation = f"Market available {commodity} stock promptly at current ₹{current_price:,.2f}/q rates to protect against the projected -{abs(pct_change):.1f}% price decline."
+            reason = (
+                f"XGBoost forecasts prices softening from ₹{current_price:,.2f} to ₹{target_price:,.2f}/q over {days} days. "
+                f"Selling existing marketable inventory now eliminates price depreciation risk."
+            )
+            nearby_comp_text = f"{best_nearby['market_name']} (currently ₹{best_nearby['modal_price']:,.2f}/q)" if (best_nearby and best_nearby.get('modal_price') is not None) else "neighboring mandis"
+            suggested_action = (
+                f"1. Sort and grade available harvest immediately.\n"
+                f"2. Compare spot rates with {nearby_comp_text}.\n"
+                f"3. Dispatch without holding to realize the current higher modal rate of ₹{current_price:,.2f}/q."
+            )
     else:
-        recommendation = f"Maintain normal marketing schedule for {commodity} based on field maturity, as prices remain stable around ₹{target_price:,.2f}/q ({pct_change:+.1f}%)."
-        reason = (
-            f"XGBoost indicates price stability (current ₹{current_price:,.2f}/q vs predicted ₹{target_price:,.2f}/q). "
-            f"Market supply and regional buyer demand are well balanced."
-        )
-        suggested_action = (
-            f"1. Harvest at normal commercial maturity stage.\n"
-            f"2. Ensure proper curing and grading for maximum Grade-A valuation.\n"
-            f"3. Sell at nearest APMC ({city} APMC) to minimize fuel and transport overheads."
-        )
+        if lang == "hi":
+            recommendation = f"भाव ₹{target_price:,.2f}/क्विंटल ({pct_change:+.1f}%) के आसपास स्थिर हैं, अतः फसल की परिपक्वता के अनुसार सामान्य बिक्री कार्यक्रम जारी रखें।"
+            reason = f"XGBoost भाव में स्थिरता (वर्तमान ₹{current_price:,.2f} बनाम अनुमानित ₹{target_price:,.2f}/क्विंटल) दर्शाता है; मंडी आपूर्ति और मांग संतुलित है।"
+            suggested_action = (
+                f"1. पूर्ण परिपक्व अवस्था में कटाई करें।\n"
+                f"2. प्रीमियम ग्रेड-A भाव के लिए उचित सुखाई और ग्रेडिंग करें।\n"
+                f"3. परिवहन खर्च बचाने के लिए निकटतम {city} APMC मंडी में बेचें।"
+            )
+        elif lang == "mr":
+            recommendation = f"भाव ₹{target_price:,.2f}/क्विंटल ({pct_change:+.1f}%) च्या आसपास स्थिर असल्याने पिकाच्या परिपक्वतेनुसार नेहमीप्रमाणे विक्री नियोजन करा."
+            reason = f"XGBoost नुसार भाव स्थिर (सध्याचे ₹{current_price:,.2f} वि. अंदाजित ₹{target_price:,.2f}/क्विंटल) राहतील; बाजारातील आवक व मागणी संतुलित आहे."
+            suggested_action = (
+                f"1. पीक पूर्ण परिपक्व झाल्यावरच काढणी करा.\n"
+                f"2. चांगल्या दरासाठी योग्य वाळवण व प्रतवारी करा.\n"
+                f"3. वाहतूक खर्च वाचवण्यासाठी जवळच्या {city} APMC बाजार समितीत विक्री करा."
+            )
+        else:
+            recommendation = f"Maintain normal marketing schedule for {commodity} based on field maturity, as prices remain stable around ₹{target_price:,.2f}/q ({pct_change:+.1f}%)."
+            reason = (
+                f"XGBoost indicates price stability (current ₹{current_price:,.2f}/q vs predicted ₹{target_price:,.2f}/q). "
+                f"Market supply and regional buyer demand are well balanced."
+            )
+            suggested_action = (
+                f"1. Harvest at normal commercial maturity stage.\n"
+                f"2. Ensure proper curing and grading for maximum Grade-A valuation.\n"
+                f"3. Sell at nearest APMC ({city} APMC) to minimize fuel and transport overheads."
+            )
 
     # 6. Data Provenance & Unified Context Structure
+    weather_risk_en = "High" if rain_sum >= 20.0 else ("Moderate" if rain_sum >= 5.0 else "Low")
+    if lang == "hi":
+        provenance_labels = {
+            "actual": "🟢 वास्तविक मंडी डेटा",
+            "prediction": "🔵 XGBoost मॉडल पूर्वानुमान",
+            "recommendation": "🟣 AI कृषि सलाह",
+        }
+        risk_level_label = {"Low": "कम", "Moderate": "मध्यम", "High": "उच्च"}.get(risk_level, risk_level)
+        confidence_label = {"High": "उच्च", "Medium": "मध्यम", "Low": "कम"}.get(confidence_level, confidence_level)
+    elif lang == "mr":
+        provenance_labels = {
+            "actual": "🟢 वास्तविक बाजार डेटा",
+            "prediction": "🔵 XGBoost मॉडेल अंदाज",
+            "recommendation": "🟣 AI कृषी सल्ला",
+        }
+        risk_level_label = {"Low": "कमी", "Moderate": "मध्यम", "High": "उच्च"}.get(risk_level, risk_level)
+        confidence_label = {"High": "उच्च", "Medium": "मध्यम", "Low": "कमी"}.get(confidence_level, confidence_level)
+    else:
+        provenance_labels = {
+            "actual": "🟢 Actual Data",
+            "prediction": "🔵 Model Prediction",
+            "recommendation": "🟣 AI Recommendation",
+        }
+        risk_level_label = risk_level
+        confidence_label = confidence_level
+
     actual_data = {
         "current_price": current_price,
         "market": f"{city} APMC",
+        "best_market": best_nearby["city_name"] if best_nearby else None,
+        "best_price": best_nearby["modal_price"] if best_nearby else None,
         "commodity": commodity,
         "temperature_c": temp_now,
         "humidity_pct": humidity_now,
         "weather_condition": weather_desc,
-        "data_provenance": "🟢 Actual Data"
+        "data_provenance": provenance_labels["actual"]
     }
 
     forecast = {
@@ -530,7 +855,7 @@ def generate_dynamic_grounded_advisory(
         "pct_change": pct_change,
         "mape_percent": mape,
         "mae": round(mae, 2),
-        "data_provenance": "🔵 Model Prediction"
+        "data_provenance": provenance_labels["prediction"]
     }
 
     weather_provenance = {
@@ -539,18 +864,13 @@ def generate_dynamic_grounded_advisory(
         "humidity_pct": humidity_now,
         "rainfall_sum_mm": rain_sum,
         "rainy_days": rainy_days,
-        "weather_risk": "High" if rain_sum >= 20.0 else ("Moderate" if rain_sum >= 5.0 else "Low"),
-        "data_provenance": "🟢 Actual / 🔵 Forecast"
-    }
-
-    provenance_labels = {
-        "actual": "🟢 Actual Data",
-        "prediction": "🔵 Model Prediction",
-        "recommendation": "🟣 AI Recommendation"
+        "weather_risk": weather_risk_en,
+        "data_provenance": f"{provenance_labels['actual']} / {provenance_labels['prediction']}"
     }
 
     return {
         "status": "success",
+        "language": lang,
         "market": city,
         "commodity": commodity,
         "days": days,
@@ -561,9 +881,11 @@ def generate_dynamic_grounded_advisory(
         "weather_impact": weather_impact,
         "crop_advice": crop_advice,
         "risk_level": risk_level,
+        "risk_level_label": risk_level_label,
         "risk_score": risk_score,
         "risk_factors": risk_factors,
         "confidence": confidence_level,
+        "confidence_label": confidence_label,
         "confidence_score": confidence_score,
         "confidence_breakdown": conf_breakdown,
         "suggested_action": suggested_action,
@@ -580,7 +902,7 @@ def generate_dynamic_grounded_advisory(
             "forecast_pct_change": pct_change,
             "direction": direction,
             "days": days,
-            "weather_risk": "High" if rain_sum >= 20.0 else ("Moderate" if rain_sum >= 5.0 else "Low"),
+            "weather_risk": weather_risk_en,
             "rainfall_sum_mm": rain_sum,
             "rainy_days": rainy_days,
             "temperature_c": temp_now,
@@ -599,13 +921,15 @@ def build_ai_context(
     days: int = 7,
     lat: Optional[float] = None,
     lon: Optional[float] = None,
-    user_query: Optional[str] = None
+    user_query: Optional[str] = None,
+    language: str = "en"
 ) -> Dict[str, Any]:
     """
     Central Context Engine: Retrieves and synthesizes live DB market prices,
     nearby APMC arbitrage, Open-Meteo weather forecasts, XGBoost numerical forecasts,
     and verified ICAR/SAU RAG documents.
     """
+    lang = normalize_language(language, "en")
     city = (city or "Sangli").strip()
     commodity = (commodity or "Onion").strip()
     days = 14 if int(days) == 14 else 7
@@ -617,16 +941,16 @@ def build_ai_context(
         lon = coords["lon"]
 
     # 1. XGBoost Price Forecast
-    xgboost_res = generate_xgboost_weather_forecast(city=city, commodity=commodity, horizon_days=days)
+    xgboost_res = generate_xgboost_weather_forecast(city=city, commodity=commodity, horizon_days=days, language=lang)
     if xgboost_res.get("status") != "success":
         return {
             "status": "error",
-            "error": xgboost_res.get("error", f"Could not generate XGBoost price forecast for {commodity} in {city}."),
+            "error": xgboost_res.get("error", translate_text(f"Could not generate XGBoost price forecast for {commodity} in {city}.", lang)),
             "data_points_found": xgboost_res.get("data_points_found", 0)
         }
 
     # 2. Real Weather from Open-Meteo
-    weather_res = fetch_open_meteo_weather(lat=lat, lon=lon, days=days)
+    weather_res = fetch_open_meteo_weather(lat=lat, lon=lon, days=days, language=lang)
 
     # 3. Nearby Markets comparison
     nearby_markets = get_nearby_markets_comparison(city=city, commodity=commodity, lat=lat, lon=lon)
@@ -639,7 +963,8 @@ def build_ai_context(
         crop=commodity,
         query=user_query,
         weather_risk=weather_risk,
-        rain_expected_mm=rain_sum
+        rain_expected_mm=rain_sum,
+        language=lang,
     )
 
     # 5. Dynamic Grounded Advisory
@@ -651,7 +976,8 @@ def build_ai_context(
         weather_data=weather_res,
         rag_context=rag_context,
         nearby_markets=nearby_markets,
-        user_query=user_query
+        user_query=user_query,
+        language=lang,
     )
 
     return grounded_result
@@ -930,7 +1256,7 @@ def get_agricultural_market_advice(
     city = (city or "Sangli").strip()
     commodity = (commodity or "Onion").strip()
     days = 14 if int(days) == 14 else 7
-    language = (language or "en").lower().strip()
+    language = normalize_language(language, "en")
 
     cache_key = f"advice_{city.lower()}_{commodity.lower()}_{days}_{lat}_{lon}_{user_query or ''}_{language}"
     cached = _get_cached_advice(cache_key)
@@ -944,28 +1270,26 @@ def get_agricultural_market_advice(
         days=days,
         lat=lat,
         lon=lon,
-        user_query=user_query
+        user_query=user_query,
+        language=language
     )
 
     if grounded_result.get("status") == "error":
         return grounded_result
 
     # LLM Reasoning Enhancement using Google Gemini
-    lang_instruction = "Respond in English."
-    if language == "mr":
-        lang_instruction = "Respond entirely in Marathi (मराठी)."
-    elif language == "hi":
-        lang_instruction = "Respond entirely in Hindi (हिन्दी)."
+    lang_rules = _gemini_language_rules(language)
 
     system_instruction = (
-        f"You are FasalNet AI Agricultural Advisor powered by Google Gemini. You provide actionable, grounded agricultural market advice for Indian farmers.\n"
-        f"Language Requirement: {lang_instruction}\n"
+        "You are FasalNet AI Agricultural Advisor powered by Google Gemini. You provide actionable, grounded agricultural market advice for Indian farmers.\n"
+        f"{lang_rules}\n"
         "STRICT GUARDRAILS:\n"
         "1. Never invent future prices, market names, or weather values.\n"
         "2. Strictly use the provided XGBoost forecast numbers and Open-Meteo weather values.\n"
         "3. Strictly base agronomic recommendations on the provided ICAR knowledge chunks.\n"
         "4. Output a valid JSON object matching the exact schema:\n"
-        "{\"recommendation\": \"...\", \"reason\": \"...\", \"market_analysis\": \"...\", \"price_forecast_summary\": \"...\", \"weather_impact\": \"...\", \"crop_advice\": \"...\", \"risk_level\": \"Low|Moderate|High\", \"confidence\": \"High|Medium|Low\", \"suggested_action\": \"...\"}"
+        "{\"recommendation\": \"...\", \"reason\": \"...\", \"market_analysis\": \"...\", \"price_forecast_summary\": \"...\", \"weather_impact\": \"...\", \"crop_advice\": \"...\", \"risk_level\": \"Low|Moderate|High\", \"confidence\": \"High|Medium|Low\", \"suggested_action\": \"...\"}\n"
+        "5. Keep the enum fields \"risk_level\" (Low|Moderate|High) and \"confidence\" (High|Medium|Low) strictly in English, while writing ALL prose fields strictly in the target output language."
     )
 
     rain_sum = grounded_result.get("weather", {}).get("rainfall_sum_mm", 0.0)
@@ -1013,8 +1337,12 @@ Generate a concise, high-impact JSON response adhering strictly to the above fac
             grounded_result["price_forecast_summary"] = parsed.get("price_forecast_summary", grounded_result["price_forecast_summary"])
             grounded_result["weather_impact"] = parsed.get("weather_impact", grounded_result["weather_impact"])
             grounded_result["crop_advice"] = parsed.get("crop_advice", grounded_result["crop_advice"])
-            grounded_result["risk_level"] = parsed.get("risk_level", grounded_result["risk_level"])
-            grounded_result["confidence"] = parsed.get("confidence", grounded_result["confidence"])
+            grounded_result["risk_level"] = _normalize_level(
+                parsed.get("risk_level"), ("Low", "Moderate", "High"), grounded_result["risk_level"]
+            )
+            grounded_result["confidence"] = _normalize_level(
+                parsed.get("confidence"), ("High", "Medium", "Low"), grounded_result["confidence"]
+            )
             grounded_result["suggested_action"] = parsed.get("suggested_action", grounded_result["suggested_action"])
             grounded_result["ai_engine"] = f"Google Gemini ({model_used or 'gemini-flash'})"
             logger.info(f"Successfully enhanced recommendation with Google Gemini ({model_used}).")
@@ -1024,6 +1352,7 @@ Generate a concise, high-impact JSON response adhering strictly to the above fac
     else:
         grounded_result["ai_engine"] = "FasalNet Grounded Engine"
 
+    grounded_result["language"] = language
     _set_cached_advice(cache_key, grounded_result)
     return grounded_result
 
@@ -1138,7 +1467,9 @@ def ask_ai_farmer_chat(
     coreference resolution, and dynamic multilingual generation using xAI Grok.
     """
     conv_id, session = _get_or_create_session(conversation_id)
-    language = (language or "en").lower().strip()
+    language = normalize_language(language, "en")
+    prior_language = session.get("language")
+    session["language"] = language
 
     # Sync chat history from frontend if supplied
     if chat_history and isinstance(chat_history, list):
@@ -1208,18 +1539,24 @@ def ask_ai_farmer_chat(
         days=days,
         lat=lat,
         lon=lon,
-        user_query=message
+        user_query=message,
+        language=language
     )
 
     if advice.get("status") == "error":
+        err_msg = translate_text(
+            "Unable to retrieve current market data for this crop and location. Please try again.",
+            language
+        )
         return {
             "success": False,
             "status": "error",
             "code": "DATA_UNAVAILABLE",
             "error_code": "DATA_UNAVAILABLE",
             "conversation_id": conv_id,
-            "message": "Unable to retrieve current market data for this crop and location. Please try again.",
-            "error": "Unable to retrieve current market data for this crop and location. Please try again.",
+            "language": language,
+            "message": err_msg,
+            "error": err_msg,
             "retryable": True,
             "sources": []
         }
@@ -1242,20 +1579,22 @@ def ask_ai_farmer_chat(
             history_snippets.append(f"{role_label}: {text_content[:200]}")
     history_str = "\n".join(history_snippets) if history_snippets else "No prior conversation history."
 
-    lang_instruction = "Respond in natural English."
-    if language == "mr":
-        lang_instruction = "Respond entirely in fluent Marathi (मराठी). Use accurate agricultural terms like बाजार समिती, क्विंटल, कांदा चाळ, साठवणूक, बुरशी."
-    elif language == "hi":
-        lang_instruction = "Respond entirely in fluent Hindi (हिन्दी). Use accurate agricultural terms like मंडी, क्विंटल, भंडारण, नमी, फफूंद."
+    lang_rules = _gemini_language_rules(language)
+    history_lang_note = (
+        f"- NOTE: Earlier conversation history may be in another language ({prior_language}). "
+        f"You MUST answer this turn strictly in the currently selected target language ({language}).\n"
+        if prior_language and prior_language != language else ""
+    )
 
     system_instruction = (
         "You are FasalNet AI, an intelligent, empathetic agricultural market advisor for Indian farmers.\n"
-        f"Language Requirement: {lang_instruction}\n"
+        f"{lang_rules}\n"
         "Guidelines:\n"
         "- Directly answer the farmer's question with high relevance and conversational clarity.\n"
         "- Strictly base all facts, prices, weather, and agronomy on the provided data.\n"
         "- Never invent or hallucinate market prices, weather conditions, or fake numbers.\n"
-        "- Maintain multi-turn conversational context seamlessly."
+        "- Maintain multi-turn conversational context seamlessly across follow-up questions.\n"
+        f"{history_lang_note}"
     )
 
     prompt = f"""
@@ -1287,14 +1626,16 @@ Answer the farmer's specific question directly, thoroughly, and helpfully in the
 
     if not llm_reply:
         logger.warning(f"[Ask AI Chat] Gemini LLM unavailable (Error: {gemini_err}). Returning AI_SERVICE_UNAVAILABLE.")
+        unavail_msg = translate_text("AI Assistant is temporarily unavailable. Please try again later.", language)
         return {
             "success": False,
             "status": "error",
             "code": "AI_SERVICE_UNAVAILABLE",
             "error_code": "AI_SERVICE_UNAVAILABLE",
             "conversation_id": conv_id,
-            "message": "AI Assistant is temporarily unavailable. Please try again later.",
-            "error": "AI Assistant is temporarily unavailable. Please try again later.",
+            "language": language,
+            "message": unavail_msg,
+            "error": unavail_msg,
             "retryable": True,
             "sources": advice.get("sources", [])
         }
@@ -1312,6 +1653,7 @@ Answer the farmer's specific question directly, thoroughly, and helpfully in the
         "reply": llm_reply.strip(),
         "ai_engine": ai_engine,
         "conversation_id": conv_id,
+        "language": language,
         "sources": advice.get("sources", []),
         "contextUsed": {
             "commodity": commodity,

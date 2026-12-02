@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Bot } from "lucide-react";
 import { mlAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 import Reveal from "../../components/ui/Reveal";
 
 const INP = {
@@ -63,7 +64,7 @@ function PricePrediction({ meta }) {
       const { data } = await mlAPI.price(form);
       setResult(data);
     } catch (err) {
-      setError(err.response?.data?.error || "Prediction failed. Check model config.");
+      setError(err.response?.data?.error || t("ml.prediction_failed_check"));
     } finally { setLoad(false); }
   };
 
@@ -101,7 +102,9 @@ function PricePrediction({ meta }) {
           <div>
             <label style={LBL}>{t("ml.commodity")}</label>
             <select style={INP} value={form.commodity} onChange={e => set("commodity",e.target.value)}>
-              {(meta?.commodities || ["Onion","Tomato","Potato"]).map(c => <option key={c}>{c}</option>)}
+              {(meta?.commodities || ["Onion","Tomato","Potato"]).map(c => (
+                <option key={c} value={c}>{t(`crops.${c.toLowerCase()}`, c)}</option>
+              ))}
             </select>
           </div>
           <div>
@@ -119,8 +122,8 @@ function PricePrediction({ meta }) {
           <div>
             <label style={LBL}>{t("ml.month")}</label>
             <select style={INP} value={form.month} onChange={e => set("month",e.target.value)}>
-              {(meta?.month_names || ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]).map((m,i) =>
-                <option key={m} value={i+1}>{m}</option>)}
+              {(t("ml.months", { returnObjects: true }) || meta?.month_names || ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]).map((m,i) =>
+                <option key={i} value={i+1}>{m}</option>)}
             </select>
           </div>
         </div>
@@ -138,15 +141,15 @@ function PricePrediction({ meta }) {
             <div style={{ fontSize:"11px", color:"var(--tx-m)", textTransform:"uppercase",
               letterSpacing:"1px", marginBottom:"6px" }}>{t("ml.expected_price")}</div>
             <div style={{ fontSize:"3rem", fontWeight:900, color:"var(--cp)", fontFamily:"var(--fd)" }}>
-              ₹{result.prediction?.toLocaleString("en-IN")}
+              ₹{result.prediction?.toLocaleString(getDateLocale())}
             </div>
             <div style={{ fontSize:"13px", color:"var(--tx-m)" }}>{t("ml.per_quintal")} (100 kg)</div>
           </div>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"8px" }}>
             {[
-              ["Model",    result.model,                                           "🤖"],
-              ["R² Score", result.metrics?.R2?.toFixed(4) || "N/A",              "📊"],
-              ["MAPE",     result.metrics?.MAPE ? result.metrics.MAPE.toFixed(1)+"%":"N/A","🎯"],
+              [t("ml.model_label"), result.model,                                           "🤖"],
+              [t("ml.r2_score"),    result.metrics?.R2?.toFixed(4) || "N/A",              "📊"],
+              [t("ml.mape_label"),  result.metrics?.MAPE ? result.metrics.MAPE.toFixed(1)+"%":"N/A","🎯"],
             ].map(([label,val,icon]) => (
               <div key={label} style={{ background:"var(--bg-l)", borderRadius:"10px",
                 padding:"10px", textAlign:"center", border:"1px solid var(--bd)" }}>
@@ -186,7 +189,7 @@ function MarketRecommendation({ meta }) {
       const { data } = await mlAPI.market(form);
       setResult(data);
     } catch (err) {
-      setError(err.response?.data?.error || "Recommendation failed.");
+      setError(err.response?.data?.error || t("ml.recommendation_failed"));
     } finally { setLoad(false); }
   };
 
@@ -209,7 +212,7 @@ function MarketRecommendation({ meta }) {
           <div>
             <label style={LBL}>{t("ml.commodity")}</label>
             <select style={INP} value={form.commodity} onChange={e => set("commodity",e.target.value)}>
-              {(meta?.commodities || []).map(c => <option key={c}>{c}</option>)}
+              {(meta?.commodities || []).map(c => <option key={c} value={c}>{t(`crops.${c.toLowerCase()}`, c)}</option>)}
             </select>
           </div>
           <div>
@@ -227,8 +230,8 @@ function MarketRecommendation({ meta }) {
           <div>
             <label style={LBL}>{t("ml.month")}</label>
             <select style={INP} value={form.month} onChange={e => set("month",e.target.value)}>
-              {(meta?.month_names || ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]).map((m,i) =>
-                <option key={m} value={i+1}>{m}</option>)}
+              {(t("ml.months", { returnObjects: true }) || meta?.month_names || ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]).map((m,i) =>
+                <option key={i} value={i+1}>{m}</option>)}
             </select>
           </div>
         </div>
@@ -252,7 +255,7 @@ function MarketRecommendation({ meta }) {
                 {result.best_market.district}, {result.best_market.state}
               </div>
               <div style={{ fontSize:"2.5rem", fontWeight:900, color:"white", fontFamily:"var(--fd)" }}>
-                ₹{result.best_market.predicted_price?.toLocaleString("en-IN")}
+                ₹{result.best_market.predicted_price?.toLocaleString(getDateLocale())}
               </div>
               <div style={{ fontSize:"12px", color:"rgba(255,255,255,.7)" }}>{t("ml.per_quintal")}</div>
             </div>
@@ -273,7 +276,7 @@ function MarketRecommendation({ meta }) {
                 </div>
                 <div style={{ fontFamily:"var(--fd)", fontWeight:800,
                   fontSize:"15px", color: mkt.rank===1 ? "var(--cp)" : "var(--tx)" }}>
-                  ₹{mkt.predicted_price?.toLocaleString("en-IN")}
+                  ₹{mkt.predicted_price?.toLocaleString(getDateLocale())}
                 </div>
               </div>
             ))}
@@ -332,7 +335,7 @@ export default function MLPredictionsPage() {
         <div className="card" style={{ padding:"16px", marginBottom:"20px",
           background:"rgba(139,58,43,.06)", border:"1px solid rgba(139,58,43,.2)" }}>
           <span style={{ color:"var(--danger)", fontSize:"13px" }}>
-            ⚠️ Could not load ML metadata. Showing default options.
+            ⚠️ {t("ml.meta_error_warning")}
           </span>
         </div>
       )}

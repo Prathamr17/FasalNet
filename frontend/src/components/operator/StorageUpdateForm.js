@@ -1,8 +1,10 @@
 // components/operator/StorageUpdateForm.js — v3: light theme
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { operatorAPI } from "../../services/api";
 
 export default function StorageUpdateForm({ storage: s, onUpdate }) {
+  const { t } = useTranslation();
   const fieldId = useId();
   const [form, setForm] = useState({
     available_capacity_kg: s.available_capacity_kg,
@@ -25,7 +27,7 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
       setSaved(true); setTimeout(()=>setSaved(false), 2000);
       onUpdate();
     } catch (err) {
-      setError(err.response?.data?.error || "Update failed");
+      setError(err.response?.data?.error || t("operator.update_failed"));
     } finally { setLoad(false); }
   };
 
@@ -47,7 +49,7 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
         <span style={{ fontSize:"11px", fontWeight:600, padding:"3px 10px", borderRadius:"99px",
           background: s.status==="available" ? "var(--safe-bg)" : "var(--bg-m)",
           color: statusColor[s.status] || "var(--tx-m)" }}>
-          {s.status}
+          {s.status === "inactive" ? t("operator.inactive_status") : t(`storage.${s.status}`, s.status)}
         </span>
       </div>
 
@@ -55,8 +57,8 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
       <div style={{ marginBottom:"14px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"5px",
           fontSize:"11px", color:"var(--tx-s)" }}>
-          <span>{(parseFloat(form.available_capacity_kg)/1000).toFixed(1)} MT free</span>
-          <span>{pct}% occupied</span>
+          <span>{t("operator.mt_free", { mt: (parseFloat(form.available_capacity_kg)/1000).toFixed(1) })}</span>
+          <span>{t("operator.pct_occupied", { pct })}</span>
         </div>
         <div className="prog">
           <div className="prog-fill" style={{ "--w":`${pct}%`,
@@ -66,22 +68,22 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
 
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px", marginBottom:"12px" }}>
         <div>
-          <label htmlFor={`${fieldId}-capacity`} style={labelStyle}>Available (kg)</label>
+          <label htmlFor={`${fieldId}-capacity`} style={labelStyle}>{t("operator.available_kg_label")}</label>
           <input id={`${fieldId}-capacity`} className="inp" type="number" min={0} max={s.total_capacity_kg}
             value={form.available_capacity_kg}
             onChange={e=>set("available_capacity_kg", e.target.value)} />
         </div>
         <div>
-          <label htmlFor={`${fieldId}-rate`} style={labelStyle}>Rate (₹/kg/day)</label>
+          <label htmlFor={`${fieldId}-rate`} style={labelStyle}>{t("operator.rate_kg_day_label")}</label>
           <input id={`${fieldId}-rate`} className="inp" type="number" min={0.01} step="0.01"
             value={form.price_per_kg_per_day}
             onChange={e=>set("price_per_kg_per_day", e.target.value)} />
         </div>
         <div>
-          <label htmlFor={`${fieldId}-status`} style={labelStyle}>Status</label>
+          <label htmlFor={`${fieldId}-status`} style={labelStyle}>{t("operator.status_label")}</label>
           <select id={`${fieldId}-status`} className="inp" value={form.status} onChange={e=>set("status",e.target.value)}>
-            {["available","full","maintenance","inactive"].map(s=>(
-              <option key={s} value={s}>{s}</option>
+            {["available","full","maintenance","inactive"].map(st=>(
+              <option key={st} value={st}>{st === "inactive" ? t("operator.inactive_status") : t(`storage.${st}`, st)}</option>
             ))}
           </select>
         </div>
@@ -91,7 +93,7 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
       <button className={`btn ${saved ? "btn-ghost" : "btn-primary"}`}
         onClick={handleSave} disabled={loading}
         style={{ width:"100%", fontSize:"12px" }}>
-        {loading ? "Saving…" : saved ? "✓ Saved!" : "Update Storage"}
+        {loading ? t("operator.saving") : saved ? t("operator.saved_badge") : t("operator.update_storage_btn")}
       </button>
     </div>
   );

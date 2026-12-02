@@ -24,6 +24,7 @@ from flask_jwt_extended import jwt_required
 
 # Spoilage predictor — uses XGBoost pipelines trained on our CSV
 from ml.spoilage_predictor import predict_spoilage, get_spoilage_metadata
+from utils.i18n import get_request_language
 
 log = logging.getLogger(__name__)
 
@@ -253,8 +254,12 @@ def predict_spoilage_route():
             farmer_experience = str(data.get("farmer_experience",  "moderate")),
             bin_quality       = str(data.get("bin_quality",        "good")),
             vehicle_type      = str(data.get("vehicle_type",       "covered")),
+            language          = get_request_language(request, data),
         )
         return jsonify(result), 200
+
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": "Invalid numeric input for spoilage prediction."}), 400
 
     except FileNotFoundError as exc:
         log.error("ML: Spoilage model not found: %s", exc)
@@ -266,7 +271,7 @@ def predict_spoilage_route():
 
     except Exception as exc:
         log.exception("ML: Spoilage prediction error")
-        return jsonify({"error": "Spoilage prediction failed.", "detail": str(exc)}), 500
+        return jsonify({"error": "Spoilage prediction failed."}), 500
 
 
 # ─────────────────────────────────────────────────────────────
@@ -313,9 +318,11 @@ def predict_price():
             "metrics":    bundle.get("metrics", {}),
             "input":      raw,
         }), 200
-    except Exception as exc:
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid numeric input for price prediction."}), 400
+    except Exception:
         log.exception("ML: Price prediction error")
-        return jsonify({"error": "Prediction failed.", "detail": str(exc)}), 500
+        return jsonify({"error": "Prediction failed."}), 500
 
 
 # ─────────────────────────────────────────────────────────────
@@ -372,9 +379,11 @@ def predict_price_class():
             "accuracy":      bundle.get("accuracy"),
             "input":         raw,
         }), 200
-    except Exception as exc:
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid numeric input for price classification."}), 400
+    except Exception:
         log.exception("ML: Classification error")
-        return jsonify({"error": "Classification failed.", "detail": str(exc)}), 500
+        return jsonify({"error": "Classification failed."}), 500
 
 
 # ─────────────────────────────────────────────────────────────
@@ -480,6 +489,8 @@ def recommend_market():
             "model":           bundle.get("model_name", "XGBoost"),
             "metrics":         bundle.get("metrics", {}),
         }), 200
-    except Exception as exc:
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid numeric input for market recommendation."}), 400
+    except Exception:
         log.exception("ML: Market recommendation error")
-        return jsonify({"error": "Recommendation failed.", "detail": str(exc)}), 500
+        return jsonify({"error": "Recommendation failed."}), 500

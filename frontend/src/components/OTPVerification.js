@@ -1,8 +1,10 @@
 // components/OTPVerification.js — OTP modal (verification done by parent)
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { otpAPI } from "../services/api";
 
 export default function OTPVerification({ email, purpose = "SIGNUP", onVerified, onCancel }) {
+  const { t } = useTranslation();
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -11,8 +13,8 @@ export default function OTPVerification({ email, purpose = "SIGNUP", onVerified,
 
   const startCooldown = () => {
     setCooldown(60);
-    const t = setInterval(() => setCooldown(p => {
-      if (p <= 1) { clearInterval(t); return 0; }
+    const timer = setInterval(() => setCooldown(p => {
+      if (p <= 1) { clearInterval(timer); return 0; }
       return p - 1;
     }), 1000);
   };
@@ -23,14 +25,14 @@ export default function OTPVerification({ email, purpose = "SIGNUP", onVerified,
       await otpAPI.send({ email, purpose });
       startCooldown();
     } catch (e) {
-      setError(e.response?.data?.error || "Failed to resend OTP");
+      setError(e.response?.data?.error || t("otp.resend_failed", "Failed to resend OTP"));
     } finally { setLoading(false); }
   };
 
   // ✅ KEY FIX: Don't call API here — just pass OTP up to parent
   // Parent (SignupPage / ForgotPasswordPage) will do the actual API verification
   const handleVerify = () => {
-    if (otp.length !== 6) { setError("Enter 6-digit OTP"); return; }
+    if (otp.length !== 6) { setError(t("otp.enter_6_digit", "Enter 6-digit OTP")); return; }
     setSuccess(true);
     setTimeout(() => onVerified?.(otp), 1200);
   };
@@ -59,16 +61,16 @@ export default function OTPVerification({ email, purpose = "SIGNUP", onVerified,
             <div style={{ textAlign: "center", marginBottom: "1.5rem" }}>
               <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>🔐</div>
               <h2 style={{ fontFamily: "var(--fd)", fontWeight: 800, fontSize: "1.4rem", margin: 0 }}>
-                Verify Email
+                {t("otp.verify_email", "Verify Email")}
               </h2>
               <p style={{ color: "var(--tx-m)", fontSize: "13px", marginTop: "8px" }}>
-                6-digit code sent to<br /><strong>{email}</strong>
+                {t("otp.code_sent_to", "6-digit code sent to")}<br /><strong>{email}</strong>
               </p>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               <input
-                aria-label="Six-digit verification code" inputMode="numeric" autoComplete="one-time-code"
+                aria-label={t("otp.code_aria_label", "Six-digit verification code")} inputMode="numeric" autoComplete="one-time-code"
                 type="text" maxLength="6" placeholder="000000" value={otp}
                 onChange={e => setOtp(e.target.value.replace(/\D/g, ""))}
                 onKeyDown={e => e.key === "Enter" && handleVerify()}
@@ -100,7 +102,7 @@ export default function OTPVerification({ email, purpose = "SIGNUP", onVerified,
                   display: "flex", alignItems: "center", justifyContent: "center", gap: "8px"
                 }}
               >
-                Verify OTP →
+                {t("otp.verify_otp_btn", "Verify OTP →")}
               </button>
 
               <button
@@ -113,22 +115,30 @@ export default function OTPVerification({ email, purpose = "SIGNUP", onVerified,
                   opacity: (loading || cooldown > 0) ? 0.5 : 1
                 }}
               >
-                {loading ? "Sending…" : cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+                {loading
+                  ? t("otp.sending", "Sending…")
+                  : cooldown > 0
+                  ? t("otp.resend_in", { seconds: cooldown, defaultValue: `Resend in ${cooldown}s` })
+                  : t("otp.resend_otp", "Resend OTP")}
               </button>
 
               <button onClick={onCancel} style={{
                 background: "none", border: "none", color: "var(--tx-m)",
                 fontSize: "12px", cursor: "pointer", padding: "4px"
               }}>
-                Cancel
+                {t("common.cancel", "Cancel")}
               </button>
             </div>
           </>
         ) : (
           <div style={{ textAlign: "center", padding: "20px 0" }}>
             <div style={{ fontSize: "3.5rem", marginBottom: "12px" }}>✅</div>
-            <h2 style={{ fontFamily: "var(--fd)", fontWeight: 800, fontSize: "1.3rem" }}>Verified!</h2>
-            <p style={{ color: "var(--tx-m)", fontSize: "13px" }}>Email verified successfully.</p>
+            <h2 style={{ fontFamily: "var(--fd)", fontWeight: 800, fontSize: "1.3rem" }}>
+              {t("otp.verified", "Verified!")}
+            </h2>
+            <p style={{ color: "var(--tx-m)", fontSize: "13px" }}>
+              {t("otp.email_verified_success", "Email verified successfully.")}
+            </p>
           </div>
         )}
       </div>

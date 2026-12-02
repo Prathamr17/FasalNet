@@ -3,9 +3,12 @@ OTP Routes
 Handles OTP signup verification and password reset
 """
 from flask import Blueprint, request, jsonify
+import psycopg2
 from services.otp_service import get_otp_service
 from helpers.password_reset_helper import PasswordResetHelper
+from utils.auth_helpers import is_valid_10_digit_phone, normalize_email, normalize_phone
 from utils.db import query
+from utils.i18n import get_request_language, normalize_language
 from utils.roles import PUBLIC_SIGNUP_ROLES
 from werkzeug.security import generate_password_hash
 from flask_jwt_extended import create_access_token
@@ -25,8 +28,8 @@ def send_otp():
     """
     try:
         data = request.get_json(silent=True) or {}
-        email = data.get("email", "").strip()
-        purpose = data.get("purpose", "SIGNUP").upper()
+        email = normalize_email(data.get("email", "")) or ""
+        purpose = (data.get("purpose") or "SIGNUP").strip().upper()
         
         if not email:
             return jsonify({"error": "Email is required"}), 400
@@ -37,7 +40,7 @@ def send_otp():
         # For signup, check if email already exists
         if purpose == "SIGNUP":
             existing_user = query(
-                "SELECT id FROM users WHERE email=%s",
+                "SELECT id FROM users WHERE LOWER(email)=LOWER(%s)",
                 (email,),
                 fetchone=True
             )
@@ -47,7 +50,7 @@ def send_otp():
         # For password reset, check if email exists
         if purpose == "FORGOT_PASSWORD":
             user = query(
-                "SELECT id FROM users WHERE email=%s",
+                "SELECT id FROM users WHERE LOWER(email)=LOWER(%s)",
                 (email,),
                 fetchone=True
             )
@@ -118,12 +121,23 @@ def signup_with_otp():
             if not data.get(field):
                 return jsonify({"error": f"Missing required field: {field}"}), 400
         
-        email = data["email"].strip()
-        otp = data["otp"].strip()
-        
+        email = normalize_email(data["email"]) or ""
+        otp = str(data["otp"]).strip()
+        name = str(data["name"]).strip()
+        phone = normalize_phone(data["phone"])
+        password = str(data["password"])
+
+        if not name or not email:
+            return jsonify({"error": "Valid name and email are required"}), 400
+        if not is_valid_10_digit_phone(phone):
+            return jsonify({"error": "Valid 10-digit phone number is required"}), 400
+        if len(password) < 6 or len(password) > 128:
+            return jsonify({"error": "Password must be between 6 and 128 characters"}), 400
+
         role = data["role"]
-        if not isinstance(role, str) or role.lower() not in PUBLIC_SIGNUP_ROLES:
+        if not isinstance(role, str) or role.strip().lower() not in PUBLIC_SIGNUP_ROLES:
             return jsonify({"error": "Invalid signup role"}), 400
+        role = role.strip().lower()
 
         # Verify OTP first
         success, message = otp_service.verify_otp(email, otp, "SIGNUP")
@@ -131,30 +145,32 @@ def signup_with_otp():
             return jsonify({"error": f"OTP verification failed: {message}"}), 400
         
         # Check if user already exists
-        if query("SELECT id FROM users WHERE email=%s", (email,), fetchone=True):
+        if query("SELECT id FROM users WHERE LOWER(email)=LOWER(%s)", (email,), fetchone=True):
             return jsonify({"error": "Email already registered"}), 409
         
-        if query("SELECT id FROM users WHERE phone=%s", (data["phone"],), fetchone=True):
+        if query("SELECT id FROM users WHERE phone=%s", (phone,), fetchone=True):
             return jsonify({"error": "Phone already registered"}), 409
         
         # Create user
-        from werkzeug.security import generate_password_hash
-        user = query(
-            """INSERT INTO users (name, phone, email, password_hash, role, language, district, state)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-               RETURNING id, name, phone, email, role, language, district, state, created_at""",
-            (
-                data["name"],
-                data["phone"],
-                email,
-                generate_password_hash(data["password"]),
-                data["role"].lower(),
-                data.get("language", "en"),
-                data.get("district"),
-                data.get("state")
-            ),
-            commit=True
-        )
+        try:
+            user = query(
+                """INSERT INTO users (name, phone, email, password_hash, role, language, district, state)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                   RETURNING id, name, phone, email, role, language, district, state, created_at""",
+                (
+                    name,
+                    phone,
+                    email,
+                    generate_password_hash(password),
+                    role,
+                    normalize_language(data.get("language") or get_request_language(request, data), "en"),
+                    (data.get("district") or "").strip() or None,
+                    (data.get("state") or "Maharashtra").strip() or "Maharashtra",
+                ),
+                commit=True
+            )
+        except psycopg2.IntegrityError:
+            return jsonify({"error": "Phone number or email already registered"}), 409
         
         if not user:
             return jsonify({"error": "User creation failed"}), 500
@@ -166,33 +182,36 @@ def signup_with_otp():
         )
         
         # If operator, create their cold storage
-        if data["role"].lower() == "operator":
-            storage_name     = data.get("storage_name", "").strip()
+        if role == "operator":
+            storage_name     = (data.get("storage_name") or "").strip()
             capacity         = data.get("storage_capacity")
             lat              = data.get("storage_lat")
             lon              = data.get("storage_lon")
-            storage_address  = data.get("storage_address", "").strip()
-            storage_district = data.get("storage_district", data.get("district", "")).strip()
-            storage_state    = data.get("storage_state",   data.get("state", "Maharashtra")).strip()
+            storage_address  = (data.get("storage_address") or "").strip()
+            storage_district = (data.get("storage_district") or data.get("district") or "").strip()
+            storage_state    = (data.get("storage_state") or data.get("state") or "Maharashtra").strip()
 
             if storage_name and capacity:
                 try:
-                    query(
-                        """INSERT INTO storages
-                             (operator_id, name, total_capacity_kg, available_capacity_kg,
-                              lat, lon, address, district, state, status, verified)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'available', true)""",
-                        (
-                            user["id"], storage_name,
-                            float(capacity), float(capacity),
-                            float(lat) if lat else 20.0,
-                            float(lon) if lon else 75.0,
-                            storage_address or None,
-                            storage_district or None,
-                            storage_state or "Maharashtra",
-                        ),
-                        commit=True
-                    )
+                    cap_val = float(capacity)
+                    if cap_val > 0:
+                        lat_val = float(lat) if lat not in (None, "") else 20.0
+                        lon_val = float(lon) if lon not in (None, "") else 75.0
+                        query(
+                            """INSERT INTO storages
+                                 (operator_id, name, total_capacity_kg, available_capacity_kg,
+                                  lat, lon, address, district, state, status, verified)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'available', true)""",
+                            (
+                                user["id"], storage_name,
+                                cap_val, cap_val,
+                                lat_val, lon_val,
+                                storage_address or None,
+                                storage_district or None,
+                                storage_state or "Maharashtra",
+                            ),
+                            commit=True
+                        )
                 except Exception as se:
                     logger.warning(f"Storage creation failed for operator {user['id']}: {se}")
 
@@ -233,8 +252,8 @@ def reset_password():
         if not data.get("email") or not data.get("otp") or not data.get("new_password"):
             return jsonify({"error": "Email, OTP, and new password required"}), 400
         
-        email = data["email"].strip()
-        otp = data["otp"].strip()
+        email = normalize_email(data["email"]) or ""
+        otp = str(data["otp"]).strip()
         new_password = data["new_password"]
         
         # Validate password strength

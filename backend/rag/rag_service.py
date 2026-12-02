@@ -10,7 +10,8 @@ Formats grounding context and source citations for the LLM reasoner.
 
 import logging
 from typing import List, Dict, Any, Optional
-from rag.vector_store import get_vector_store
+from rag.vector_store import get_vector_store, expand_multilingual_query
+from utils.i18n import normalize_language
 
 logger = logging.getLogger("fasalnet.rag.service")
 
@@ -20,25 +21,28 @@ def retrieve_agricultural_context(
     query: Optional[str] = None,
     weather_risk: Optional[str] = None,
     rain_expected_mm: float = 0.0,
-    top_k: int = 4
+    top_k: int = 4,
+    language: str = "en",
 ) -> Dict[str, Any]:
     """
     Retrieve authoritative agricultural knowledge chunks relevant to the current crop,
-    weather situation, and market context.
+    weather situation, and market context regardless of user query language.
     """
+    lang = normalize_language(language, "en")
     vector_store = get_vector_store()
 
-    # Formulate targeted semantic search query
-    search_terms = [crop]
+    # Formulate targeted semantic search query (preserving bilingual & English index coverage)
+    expanded_crop = expand_multilingual_query(crop or "")
+    search_terms = [expanded_crop or crop]
     if query:
-        search_terms.append(query)
+        search_terms.append(expand_multilingual_query(query))
 
     if rain_expected_mm > 5.0 or (weather_risk and weather_risk.lower() in ["high", "moderate"]):
         search_terms.extend(["rain", "harvest", "disease", "purple blotch", "blight", "fungal", "storage rot"])
     else:
         search_terms.extend(["harvest", "curing", "storage", "market strategy", "shelf life"])
 
-    full_query = " ".join(search_terms)
+    full_query = " ".join(t for t in search_terms if t)
     matches = vector_store.search(query=full_query, crop=crop, top_k=top_k)
 
     # Format chunks for LLM prompt context and frontend citations
@@ -85,6 +89,7 @@ def retrieve_agricultural_context(
 
     return {
         "crop": crop,
+        "language": lang,
         "query": full_query,
         "chunks_count": len(formatted_chunks),
         "chunks": formatted_chunks,

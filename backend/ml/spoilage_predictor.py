@@ -20,6 +20,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from utils.i18n import normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -80,9 +81,66 @@ def _normalise(field: str, value: str) -> str:
 
 
 # ── Recommendation text ────────────────────────────────────────────────────
+_SPOILAGE_CROP_LABELS = {
+    "hi": {
+        "potato": "आलू", "onion": "प्याज", "tomato": "टमाटर",
+        "eggplant": "बैंगन", "leafy_greens": "पत्तेदार सब्जियां",
+    },
+    "mr": {
+        "potato": "बटाटा", "onion": "कांदा", "tomato": "टोमॅटो",
+        "eggplant": "वांगी", "leafy_greens": "पालेभाज्या",
+    },
+}
+
+
 def _recommendations(risk_level: str, crop_type: str,
-                     harvest_age_hrs: float, risk_score: float) -> list:
+                     harvest_age_hrs: float, risk_score: float,
+                     language: str = "en") -> list:
+    lang = normalize_language(language, "en")
     age_days = round(harvest_age_hrs / 24, 1)
+    crop_label = _SPOILAGE_CROP_LABELS.get(lang, {}).get(
+        crop_type.lower().strip(), crop_type.replace("_", " ").title()
+    )
+    score_int = int(risk_score)
+
+    if lang == "hi":
+        if risk_level == "CRITICAL":
+            return [
+                f"⚠️ तत्काल चेतावनी: {age_days} दिनों के {crop_label} का जोखिम स्कोर गंभीर ({score_int}/100) है।",
+                "तुरंत कोल्ड स्टोरेज बुक करें — हर घंटे खराब होने से नुकसान बढ़ता है।",
+                "कोल्ड-चेन अपव्यय कम करने के लिए लोडिंग से पहले उपज की छंटाई और ग्रेडिंग करें।",
+            ]
+        if risk_level == "RISKY":
+            return [
+                f"शीघ्र कोल्ड स्टोरेज बुक करें — जोखिम स्कोर {score_int}/100 है।",
+                "परिवहन से पहले यदि परिवेश का तापमान 28 °C से अधिक है तो उपज को प्री-कूल करें।",
+                "भंडारण दरों की तुलना करें — सबसे उपयुक्त सुविधा चुनने के लिए अभी समय है।",
+            ]
+        return [
+            f"उपज सुरक्षित है (जोखिम स्कोर {score_int}/100)। तत्काल कार्रवाई की आवश्यकता नहीं है।",
+            "अभी बुकिंग करने से कम शुल्क पर कोल्ड स्टोरेज क्षमता सुरक्षित रहती है।",
+            "शेल्फ लाइफ बनाए रखने के लिए परिवहन के दौरान तापमान 30 °C से नीचे रखें।",
+        ]
+
+    if lang == "mr":
+        if risk_level == "CRITICAL":
+            return [
+                f"⚠️ तातडीचा इशारा: {age_days} दिवसांच्या {crop_label} मालाचा धोका गुणांक गंभीर ({score_int}/100) आहे.",
+                "तात्काळ कोल्ड स्टोरेज बुक करा — प्रत्येक तासागणिक नासाडीचा धोका वाढतो.",
+                "कोल्ड-चेन नुकसान टाळण्यासाठी लोडिंगपूर्वी मालाची प्रतवारी (ग्रेडिंग) करा.",
+            ]
+        if risk_level == "RISKY":
+            return [
+                f"लवकर कोल्ड स्टोरेज बुक करा — धोका गुणांक {score_int}/100 आहे.",
+                "परिसरातील तापमान 28 °C पेक्षा जास्त असल्यास वाहतुकीपूर्वी माल प्री-कूल करा.",
+                "साठवणूक दरांची तुलना करा — योग्य शीतगृह निवडण्यासाठी अजून वेळ आहे.",
+            ]
+        return [
+            f"माल सुरक्षित आहे (धोका गुणांक {score_int}/100). त्वरित कृतीची गरज नाही.",
+            "आताच बुकिंग केल्यास कमी दरात कोल्ड स्टोरेज क्षमता सुरक्षित ठेवता येते.",
+            "टिकाऊपणा जपण्यासाठी वाहतुकीदरम्यान तापमान 30 °C पेक्षा कमी ठेवा.",
+        ]
+
     if risk_level == "CRITICAL":
         return [
             f"⚠️ URGENT: {crop_type.replace('_',' ').title()} at {age_days} days "
@@ -117,6 +175,7 @@ def predict_spoilage(
     farmer_experience: str   = "moderate",
     bin_quality:      str    = "good",
     vehicle_type:     str    = "covered",
+    language:         str    = "en",
 ) -> dict:
     """
     Predict spoilage risk using the trained XGBoost pipelines.
@@ -181,7 +240,9 @@ def predict_spoilage(
         "confidence_pct":   confidence,
         "class_probabilities": class_probs,    # {"CRITICAL": x, "RISKY": y, "SAFE": z}
         "recommendations":  _recommendations(risk_level, crop_type_n,
-                                             harvest_age_hrs, risk_score),
+                                             harvest_age_hrs, risk_score,
+                                             language=language),
+        "language":         normalize_language(language, "en"),
         "model_used":       "xgboost",
         "input_used": {
             "crop_type":          crop_type_n,

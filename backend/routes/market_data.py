@@ -113,6 +113,11 @@ def get_summary():
     commodity = request.args.get("commodity", "")
     start = request.args.get("start", (date.today() - timedelta(days=30)).isoformat())
     end   = request.args.get("end",   (date.today() + timedelta(days=30)).isoformat())
+    try:
+        date.fromisoformat(str(start))
+        date.fromisoformat(str(end))
+    except ValueError:
+        return jsonify({"error": "start and end must be valid YYYY-MM-DD dates"}), 400
     params: dict = {f"city{i}": c for i, c in enumerate(cities)}
     params.update({"start": start, "end": end})
     city_where = " OR ".join(f"LOWER(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(market, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', ''))) = LOWER(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(:city{i}, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', '')))" for i in range(len(cities)))
@@ -147,6 +152,11 @@ def get_trend():
     commodity = request.args.get("commodity", "")
     start = request.args.get("start", (date.today() - timedelta(days=90)).isoformat())
     end   = request.args.get("end",   (date.today() + timedelta(days=30)).isoformat())
+    try:
+        date.fromisoformat(str(start))
+        date.fromisoformat(str(end))
+    except ValueError:
+        return jsonify({"error": "start and end must be valid YYYY-MM-DD dates"}), 400
     params: dict = {f"city{i}": c for i, c in enumerate(cities)}
     params.update({"start": start, "end": end})
     city_where = " OR ".join(f"LOWER(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(market, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', ''))) = LOWER(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(:city{i}, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', '')))" for i in range(len(cities)))
@@ -192,10 +202,14 @@ def xgboost_forecast():
     from services.xgboost_forecast_service import generate_xgboost_weather_forecast
 
     if request.method == "POST":
-        data = request.get_json() or {}
-        city = data.get("city", "").strip()
-        commodity = data.get("commodity", "").strip()
-        days = int(data.get("days", data.get("horizon", 7)))
+        data = request.get_json(silent=True) or {}
+        city = str(data.get("city", "") or "").strip()
+        commodity = str(data.get("commodity", "") or "").strip()
+        days_raw = data.get("days", data.get("horizon", 7))
+        try:
+            days = int(days_raw)
+        except (ValueError, TypeError):
+            return jsonify({"status": "error", "error": "days must be an integer"}), 400
     else:
         city = request.args.get("city", "").strip()
         commodity = request.args.get("commodity", "").strip()
@@ -265,6 +279,11 @@ def get_heatmap():
     end   = request.args.get("end",   (date.today() + timedelta(days=30)).isoformat())
     if not city:
         return jsonify({"error": "city param required"}), 400
+    try:
+        date.fromisoformat(str(start))
+        date.fromisoformat(str(end))
+    except ValueError:
+        return jsonify({"error": "start and end must be valid YYYY-MM-DD dates"}), 400
     q = text(f"""
         SELECT arrival_date::date AS date, commodity,
                ROUND(AVG(modal_price)::numeric,2) AS avg_modal
@@ -295,6 +314,11 @@ def get_compare():
     end   = request.args.get("end",   (date.today() + timedelta(days=30)).isoformat())
     if not cities:
         return jsonify({"error": "cities required"}), 400
+    try:
+        date.fromisoformat(str(start))
+        date.fromisoformat(str(end))
+    except ValueError:
+        return jsonify({"error": "start and end must be valid YYYY-MM-DD dates"}), 400
     params: dict = {f"city{i}": c for i, c in enumerate(cities)}
     params.update({"start": start, "end": end})
     city_where = " OR ".join(f"LOWER(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(market, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', ''))) = LOWER(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(:city{i}, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', '')))" for i in range(len(cities)))

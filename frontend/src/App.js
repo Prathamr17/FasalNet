@@ -1,8 +1,9 @@
 import React, { Component } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider }         from "./context/ThemeContext";
-import "./i18n";
+import i18n from "./i18n";
 
 import Navbar                        from "./components/common/Navbar";
 import Footer                        from "./components/common/Footer";
@@ -40,10 +41,10 @@ class ErrorBoundary extends Component {
         }}>
           <div style={{ fontSize: "42px", marginBottom: "12px" }}>🌾</div>
           <h2 style={{ fontSize: "20px", fontWeight: 800, color: "var(--tx)", marginBottom: "8px" }}>
-            Something went wrong loading this page
+            {i18n.t("common.error_boundary_title", "Something went wrong loading this page")}
           </h2>
           <p style={{ fontSize: "13px", color: "var(--tx-m)", maxWidth: "460px", marginBottom: "20px" }}>
-            {this.state.error?.message || "An unexpected rendering error occurred. Please refresh or try again."}
+            {this.state.error?.message || i18n.t("common.error_boundary_desc", "An unexpected rendering error occurred. Please refresh or try again.")}
           </p>
           <button
             onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}
@@ -53,7 +54,7 @@ class ErrorBoundary extends Component {
               cursor: "pointer", boxShadow: "0 2px 10px rgba(63,107,51,0.2)"
             }}
           >
-            🔄 Refresh Page
+            🔄 {i18n.t("common.refresh_page", "Refresh Page")}
           </button>
         </div>
       );
@@ -64,12 +65,13 @@ class ErrorBoundary extends Component {
 
 function PrivateRoute({ children, roles }) {
   const { user, loading } = useAuth();
+  const { t } = useTranslation();
   if (loading) return (
     <div style={{ display:"flex", alignItems:"center", justifyContent:"center",
       height:"100vh", fontFamily:"var(--fd)", fontSize:"15px", color:"var(--cp)", gap:"10px" }}>
       <span className="aspin" style={{ width:26, height:26,
         border:"3px solid var(--bd)", borderTopColor:"var(--cp)" }} />
-      Loading…
+      {t("common.loading", "Loading…")}
     </div>
   );
   if (!user)                              return <Navigate to="/login"    replace />;

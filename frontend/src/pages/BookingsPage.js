@@ -2,11 +2,16 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { bookingAPI, apiError } from "../services/api";
+import { getDateLocale } from "../i18n";
 import Reveal from "../components/ui/Reveal";
 
 // ── Week bar chart ──────────────────────────────────────────────
 function WeeklyChart({ bookings }) {
-  const days  = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  const { t } = useTranslation();
+  const translatedDays = t("booking.days_short", { returnObjects: true });
+  const days = Array.isArray(translatedDays) && translatedDays.length === 7
+    ? translatedDays
+    : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const now = new Date();
   const today = now.getDay();
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (today + 6) % 7);
@@ -21,10 +26,10 @@ function WeeklyChart({ bookings }) {
   const max = Math.max(...counts, 1);
   const summary = days.map((day, index) => `${day} ${counts[index]}`).join(", ");
   return (
-    <div role="img" aria-label={`Booking activity this week. ${summary}`} style={{ padding:"16px 20px" }}>
+    <div role="img" aria-label={`${t("booking.activity_aria")}. ${summary}`} style={{ padding:"16px 20px" }}>
       <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
         letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"12px" }}>
-        Booking Activity — This Week
+        {t("booking.activity_week")}
       </div>
       <div style={{ display:"flex", alignItems:"flex-end", gap:"6px", height:"44px", marginBottom:"6px" }}>
         {counts.map((c, i) => {
@@ -61,6 +66,7 @@ function WeeklyChart({ bookings }) {
 
 // ── Weather widget ──────────────────────────────────────────────
 function WeatherWidget() {
+  const { t } = useTranslation();
   const [weather, setWeather] = useState(null);
   const [location, setLocation] = useState("—");
   useEffect(() => {
@@ -70,18 +76,18 @@ function WeatherWidget() {
       try {
         const geo = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`);
         const gd  = await geo.json();
-        setLocation(gd?.address?.city || gd?.address?.town || gd?.address?.county || "Your location");
+        setLocation(gd?.address?.city || gd?.address?.town || gd?.address?.county || t("booking.your_location"));
         const wres = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=relativehumidity_2m`);
         const wd   = await wres.json();
         setWeather({ temp: wd.current_weather?.temperature, humidity: wd.hourly?.relativehumidity_2m?.[0] });
       } catch {}
     });
-  }, []);
+  }, [t]);
   return (
     <div style={{ padding:"16px 20px" }}>
       <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
         letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"10px" }}>
-        Weather · {location}
+        {t("booking.weather_label")} · {location}
       </div>
       <div style={{ display:"flex", gap:"16px", alignItems:"center" }}>
         <span style={{ fontSize:"32px" }}>{weather ? (weather.temp > 30 ? "☀️" : weather.temp > 20 ? "⛅" : "🌤️") : "—"}</span>
@@ -89,13 +95,13 @@ function WeatherWidget() {
           <div style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"22px", color:"var(--tx)", lineHeight:1 }}>
             {weather ? `${weather.temp}°C` : "—"}
           </div>
-          <div style={{ fontSize:"10px", color:"var(--tx-s)", marginTop:"2px" }}>Temperature</div>
+          <div style={{ fontSize:"10px", color:"var(--tx-s)", marginTop:"2px" }}>{t("booking.temperature")}</div>
         </div>
         <div>
           <div style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"22px", color:"var(--tx)", lineHeight:1 }}>
             {weather ? `${weather.humidity}%` : "—"}
           </div>
-          <div style={{ fontSize:"10px", color:"var(--tx-s)", marginTop:"2px" }}>Humidity</div>
+          <div style={{ fontSize:"10px", color:"var(--tx-s)", marginTop:"2px" }}>{t("booking.humidity")}</div>
         </div>
       </div>
     </div>
@@ -103,14 +109,14 @@ function WeatherWidget() {
 }
 
 // ── Payment Modal ───────────────────────────────────────────────
-const PAYMENT_METHODS = [
-  { id:"upi",        emoji:"📱", label:"UPI",         desc:"PhonePe / GPay / Paytm" },
-  { id:"card",       emoji:"💳", label:"Debit/Credit", desc:"Visa / Mastercard / RuPay" },
-  { id:"netbanking", emoji:"🏦", label:"Net Banking",  desc:"SBI / HDFC / ICICI" },
-  { id:"wallet",     emoji:"👝", label:"Wallet",       desc:"Paytm / Amazon Pay" },
-];
-
 function PaymentModal({ booking, onClose, onSuccess }) {
+  const { t } = useTranslation();
+  const PAYMENT_METHODS = [
+    { id:"upi",        emoji:"📱", label: t("booking.pm_upi"),        desc: t("booking.pm_upi_desc") },
+    { id:"card",       emoji:"💳", label: t("booking.pm_card"),       desc: t("booking.pm_card_desc") },
+    { id:"netbanking", emoji:"🏦", label: t("booking.pm_netbanking"), desc: t("booking.pm_netbanking_desc") },
+    { id:"wallet",     emoji:"👝", label: t("booking.pm_wallet"),     desc: t("booking.pm_wallet_desc") },
+  ];
   const [method,  setMethod]  = useState("upi");
   const [step,    setStep]    = useState(1); // 1=select, 2=processing, 3=success
   const [txn,     setTxn]     = useState(null);
@@ -138,15 +144,15 @@ function PaymentModal({ booking, onClose, onSuccess }) {
     }
   };
 
-  const total = parseFloat(booking.total_price || 0).toLocaleString("en-IN");
+  const total = parseFloat(booking.total_price || 0).toLocaleString(getDateLocale());
 
   if (step === 2) return (
     <div style={{ position:"fixed", inset:0, zIndex:9999, background:"rgba(0,0,0,.5)",
       display:"flex", alignItems:"center", justifyContent:"center" }}>
       <div className="card anim-pop" style={{ padding:"40px 32px", textAlign:"center", maxWidth:"320px", width:"100%" }}>
         <div style={{ fontSize:"48px", marginBottom:"14px" }}>⏳</div>
-        <div style={{ fontWeight:700, fontSize:"16px", color:"var(--tx)" }}>Processing Payment…</div>
-        <div style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"6px" }}>Please wait, do not close this window.</div>
+        <div style={{ fontWeight:700, fontSize:"16px", color:"var(--tx)" }}>{t("booking.processing_payment")}</div>
+        <div style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"6px" }}>{t("booking.please_wait_window")}</div>
         <div className="aspin" style={{ width:24, height:24, border:"3px solid var(--bd)",
           borderTopColor:"var(--cp)", margin:"20px auto 0" }} />
       </div>
@@ -158,24 +164,24 @@ function PaymentModal({ booking, onClose, onSuccess }) {
       display:"flex", alignItems:"center", justifyContent:"center" }}>
       <div className="card anim-pop" style={{ padding:"40px 32px", textAlign:"center", maxWidth:"360px", width:"100%" }}>
         <div style={{ fontSize:"52px", marginBottom:"14px" }}>✅</div>
-        <div style={{ fontWeight:800, fontSize:"18px", color:"var(--safe)", marginBottom:"6px" }}>Payment Successful!</div>
+        <div style={{ fontWeight:800, fontSize:"18px", color:"var(--safe)", marginBottom:"6px" }}>{t("booking.payment_successful")}</div>
         <div style={{ fontWeight:700, fontSize:"22px", color:"var(--tx)", marginBottom:"14px" }}>₹{total}</div>
         <div style={{ background:"var(--bg-m)", borderRadius:"10px", padding:"12px 16px", textAlign:"left", fontSize:"12px" }}>
           <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"6px" }}>
-            <span style={{ color:"var(--tx-m)" }}>Transaction ID</span>
+            <span style={{ color:"var(--tx-m)" }}>{t("booking.txn_id")}</span>
             <span style={{ fontWeight:600, fontFamily:"monospace", fontSize:"11px" }}>{txn.txn_id}</span>
           </div>
           <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"6px" }}>
-            <span style={{ color:"var(--tx-m)" }}>Method</span>
+            <span style={{ color:"var(--tx-m)" }}>{t("booking.method")}</span>
             <span style={{ fontWeight:600, textTransform:"uppercase" }}>{txn.method}</span>
           </div>
           <div style={{ display:"flex", justifyContent:"space-between" }}>
-            <span style={{ color:"var(--tx-m)" }}>Storage</span>
+            <span style={{ color:"var(--tx-m)" }}>{t("booking.storage")}</span>
             <span style={{ fontWeight:600 }}>{booking.storage_name}</span>
           </div>
         </div>
         <div style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"14px" }}>
-          Operator has been notified. Redirecting…
+          {t("booking.operator_notified_redirect")}
         </div>
       </div>
     </div>
@@ -190,9 +196,9 @@ function PaymentModal({ booking, onClose, onSuccess }) {
         {/* Header */}
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:"20px" }}>
           <div>
-            <h3 style={{ fontSize:"17px", fontWeight:700, color:"var(--tx)" }}>Complete Payment</h3>
+            <h3 style={{ fontSize:"17px", fontWeight:700, color:"var(--tx)" }}>{t("booking.complete_payment")}</h3>
             <p style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"2px" }}>
-              Booking #{booking.id} · {booking.storage_name}
+              {t("booking.booking_hash")} #{booking.id} · {booking.storage_name}
             </p>
           </div>
           <button onClick={onClose} style={{ background:"var(--bg-m)", border:"none", borderRadius:"7px",
@@ -202,19 +208,19 @@ function PaymentModal({ booking, onClose, onSuccess }) {
         {/* Amount */}
         <div style={{ background:"var(--cp-pale)", border:"1px solid rgba(63,107,51,.2)",
           borderRadius:"12px", padding:"16px", textAlign:"center", marginBottom:"20px" }}>
-          <div style={{ fontSize:"11px", color:"var(--tx-m)", marginBottom:"4px" }}>Total Amount</div>
+          <div style={{ fontSize:"11px", color:"var(--tx-m)", marginBottom:"4px" }}>{t("orders.total_amount")}</div>
           <div style={{ fontFamily:"var(--fm)", fontWeight:800, fontSize:"28px", color:"var(--cp)" }}>
             ₹{total}
           </div>
           <div style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"4px" }}>
-            {booking.crop_type} · {booking.quantity_kg} kg · {booking.duration_days} days
+            {t(`crops.${(booking.crop_type || "").toLowerCase()}`, booking.crop_type)} · {booking.quantity_kg} kg · {booking.duration_days} {t("booking.duration_days")}
           </div>
         </div>
 
         {/* Payment methods */}
         <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
           letterSpacing:".6px", color:"var(--tx-m)", marginBottom:"10px" }}>
-          Select Payment Method
+          {t("booking.select_payment_method")}
         </div>
         <div style={{ display:"flex", flexDirection:"column", gap:"8px", marginBottom:"16px" }}>
           {PAYMENT_METHODS.map(pm => (
@@ -248,14 +254,14 @@ function PaymentModal({ booking, onClose, onSuccess }) {
         )}
 
         <div style={{ display:"flex", gap:"10px" }}>
-          <button className="btn btn-ghost" onClick={onClose} style={{ flex:1 }}>Cancel</button>
+          <button className="btn btn-ghost" onClick={onClose} style={{ flex:1 }}>{t("booking.cancel")}</button>
           <button className="btn btn-primary" onClick={handlePay} style={{ flex:2 }}>
-            Pay ₹{total} →
+            {t("booking.pay_btn", { amount: total })}
           </button>
         </div>
 
         <div style={{ fontSize:"10px", color:"var(--tx-s)", textAlign:"center", marginTop:"10px" }}>
-          🔒 Dummy payment — no real money charged · Secure demo environment
+          🔒 {t("booking.dummy_payment_note")}
         </div>
       </div>
     </div>
@@ -264,6 +270,7 @@ function PaymentModal({ booking, onClose, onSuccess }) {
 
 // ── Status helpers ──────────────────────────────────────────────
 function StatusBadge({ status }) {
+  const { t } = useTranslation();
   const cfg = {
     pending:   "badge-warn",
     confirmed: "badge-info",
@@ -272,13 +279,14 @@ function StatusBadge({ status }) {
     completed: "badge-safe",
     cancelled: "badge-neutral",
   }[status] || "badge-neutral";
-  const label = status === "paid" ? "✅ Paid" : status;
+  const label = status === "paid" ? t("booking.paid_badge") : t(`booking.${status}`, status);
   return <span className={`badge ${cfg}`} style={{ textTransform:"capitalize" }}>{label}</span>;
 }
 
 function RiskBadge({ level }) {
+  const { t } = useTranslation();
   const cfg = { SAFE:"badge-safe", RISKY:"badge-warn", CRITICAL:"badge-danger" }[level] || "badge-neutral";
-  return level ? <span className={`badge ${cfg}`}>{level}</span> : null;
+  return level ? <span className={`badge ${cfg}`}>{t(`risk.${level.toLowerCase()}`, level)}</span> : null;
 }
 
 function useModifyTimer(createdAt) {
@@ -296,6 +304,7 @@ function useModifyTimer(createdAt) {
 }
 
 function ModifyModal({ booking, onClose, onSaved }) {
+  const { t } = useTranslation();
   const [qty,      setQty]      = useState(booking.quantity_kg);
   const [pickup,   setPickup]   = useState(booking.pickup_date?.split("T")[0] || "");
   const [duration, setDuration] = useState(booking.duration_days);
@@ -321,9 +330,9 @@ function ModifyModal({ booking, onClose, onSaved }) {
       <div className="card anim-pop" style={{ width:"100%", maxWidth:"420px", padding:"24px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"20px" }}>
           <div>
-            <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)" }}>Modify Booking</h3>
+            <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)" }}>{t("booking.modify_booking")}</h3>
             <p style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"2px" }}>
-              Window closes in <span style={{ color:"var(--warn)", fontWeight:700 }}>{fmt(remaining)}</span>
+              {t("booking.window_closes_in")} <span style={{ color:"var(--warn)", fontWeight:700 }}>{fmt(remaining)}</span>
             </p>
           </div>
           <button onClick={onClose} style={{ background:"var(--bg-m)", border:"none", borderRadius:"7px",
@@ -331,9 +340,9 @@ function ModifyModal({ booking, onClose, onSaved }) {
         </div>
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
           {[
-            { label:"Quantity (kg)",  val:qty,      set:setQty,      type:"number", min:1 },
-            { label:"Pickup Date",    val:pickup,   set:setPickup,   type:"date" },
-            { label:"Duration (days)",val:duration, set:setDuration, type:"number", min:1, max:90 },
+            { label: t("booking.quantity_kg"),  val:qty,      set:setQty,      type:"number", min:1 },
+            { label: t("booking.pickup_date"),  val:pickup,   set:setPickup,   type:"date" },
+            { label: t("booking.duration"),     val:duration, set:setDuration, type:"number", min:1, max:90 },
           ].map(({label,val,set,type,min,max}) => (
             <div key={label}>
               <label style={{ fontSize:"11px", fontWeight:600, color:"var(--tx-m)",
@@ -347,9 +356,9 @@ function ModifyModal({ booking, onClose, onSaved }) {
           {error && <div style={{ fontSize:"12px", color:"var(--danger)", background:"var(--danger-bg)",
             padding:"8px 12px", borderRadius:"8px" }}>{error}</div>}
           <div style={{ display:"flex", gap:"10px", marginTop:"4px" }}>
-            <button className="btn btn-ghost" onClick={onClose} style={{ flex:1 }}>Cancel</button>
+            <button className="btn btn-ghost" onClick={onClose} style={{ flex:1 }}>{t("booking.cancel")}</button>
             <button className="btn btn-primary" onClick={handleSave} disabled={loading} style={{ flex:2 }}>
-              {loading ? "Saving…" : "Save Changes"}
+              {loading ? t("booking.saving") : t("booking.save_changes")}
             </button>
           </div>
         </div>
@@ -359,11 +368,13 @@ function ModifyModal({ booking, onClose, onSaved }) {
 }
 
 function BookingRow({ booking: b, onCancel, onModify, onPay }) {
+  const { t } = useTranslation();
   const remaining = useModifyTimer(b.created_at);
   const canModify = remaining > 0 && b.status === "pending";
   const canCancel = b.status === "pending";
   const canPay    = b.status === "confirmed";  // only confirmed bookings can be paid
-  const total = b.total_price ? `₹${parseFloat(b.total_price).toLocaleString("en-IN")}` : "—";
+  const locale    = getDateLocale();
+  const total = b.total_price ? `₹${parseFloat(b.total_price).toLocaleString(locale)}` : "—";
   const fmt = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
 
   return (
@@ -386,12 +397,12 @@ function BookingRow({ booking: b, onCancel, onModify, onPay }) {
 
       <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:"8px", marginBottom:"14px" }}>
         {[
-          ["Crop",     b.crop_type],
-          ["Quantity", `${b.quantity_kg} kg`],
-          ["Pickup",   b.pickup_date?.split("T")[0] || "—"],
-          ["Duration", `${b.duration_days} days`],
-          ["Total",    total],
-          ["Booked",   new Date(b.created_at).toLocaleDateString("en-IN", { day:"numeric", month:"short" })],
+          [t("booking.crop"),     t(`crops.${(b.crop_type || "").toLowerCase()}`, b.crop_type)],
+          [t("booking.quantity"), `${b.quantity_kg} kg`],
+          [t("booking.pickup"),   b.pickup_date ? new Date(b.pickup_date).toLocaleDateString(locale) : "—"],
+          [t("booking.duration"), `${b.duration_days} ${t("booking.duration_days")}`],
+          [t("booking.total"),    total],
+          [t("booking.booked"),   new Date(b.created_at).toLocaleDateString(locale, { day:"numeric", month:"short" })],
         ].map(([k, v]) => (
           <div key={k} style={{ background:"var(--bg-m)", borderRadius:"8px", padding:"8px 10px" }}>
             <div style={{ fontSize:"10px", color:"var(--tx-s)", textTransform:"uppercase",
@@ -404,7 +415,7 @@ function BookingRow({ booking: b, onCancel, onModify, onPay }) {
       {b.operator_notes && (
         <div style={{ fontSize:"12px", color:"var(--tx-m)", background:"var(--bg-m)",
           borderRadius:"8px", padding:"8px 12px", borderLeft:"3px solid var(--cp)", marginBottom:"12px" }}>
-          Operator: {b.operator_notes}
+          {t("booking.operator_note_prefix")}: {b.operator_notes}
         </div>
       )}
 
@@ -414,14 +425,14 @@ function BookingRow({ booking: b, onCancel, onModify, onPay }) {
           borderRadius:"10px", padding:"12px 14px", marginBottom:"12px",
           display:"flex", justifyContent:"space-between", alignItems:"center", gap:"10px", flexWrap:"wrap" }}>
           <div>
-            <div style={{ fontSize:"13px", fontWeight:600, color:"var(--safe)" }}>🎉 Booking Confirmed!</div>
+            <div style={{ fontSize:"13px", fontWeight:600, color:"var(--safe)" }}>{t("booking.booking_confirmed_title")}</div>
             <div style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"2px" }}>
-              Complete payment of ₹{parseFloat(b.total_price || 0).toLocaleString("en-IN")} to finalise
+              {t("booking.complete_payment_prompt", { amount: parseFloat(b.total_price || 0).toLocaleString(locale) })}
             </div>
           </div>
           <button className="btn btn-primary" onClick={() => onPay(b)}
             style={{ fontSize:"12px", padding:"8px 18px", flexShrink:0 }}>
-            💳 Pay Now
+            💳 {t("booking.pay_now")}
           </button>
         </div>
       )}
@@ -431,13 +442,13 @@ function BookingRow({ booking: b, onCancel, onModify, onPay }) {
           {canModify && (
             <button className="btn btn-ghost" onClick={() => onModify(b)}
               style={{ fontSize:"12px", padding:"6px 14px" }}>
-              ✏️ Modify ({fmt(remaining)})
+              ✏️ {t("booking.modify")} ({fmt(remaining)})
             </button>
           )}
           {canCancel && (
             <button className="btn btn-danger" onClick={() => onCancel(b)}
               style={{ fontSize:"12px", padding:"6px 14px" }}>
-              ✕ Cancel
+              ✕ {t("booking.cancel")}
             </button>
           )}
         </div>
@@ -472,8 +483,8 @@ export default function BookingsPage() {
   useEffect(() => { load(); }, [load]);
 
   const handleCancel = async (b) => {
-    if (!window.confirm(`Cancel booking #${b.id}?`)) return;
-    try { await bookingAPI.cancel(b.id); showToast("Booking cancelled."); load(); }
+    if (!window.confirm(t("booking.confirm_cancel_prompt", { id: b.id }))) return;
+    try { await bookingAPI.cancel(b.id); showToast(t("booking.booking_cancelled_toast")); load(); }
     catch (err) { showToast(apiError(err)); }
   };
 
@@ -502,10 +513,10 @@ export default function BookingsPage() {
       {/* Summary stats */}
       <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:"10px", marginBottom:"20px" }}>
         {[
-          { label: t("booking.total_price") || "Total",     val:bookings.length,                                  color:"var(--tx)" },
-          { label: t("booking.pending"),                    val:bookings.filter(b=>b.status==="pending").length,  color:"var(--warn)" },
-          { label: t("booking.confirmed"),                  val:bookings.filter(b=>b.status==="confirmed").length,color:"var(--info)" },
-          { label: t("booking.completed"),                  val:bookings.filter(b=>b.status==="paid"||b.status==="completed").length,     color:"var(--safe)" },
+          { label: t("booking.total_count"),   val:bookings.length,                                  color:"var(--tx)" },
+          { label: t("booking.pending"),       val:bookings.filter(b=>b.status==="pending").length,  color:"var(--warn)" },
+          { label: t("booking.confirmed"),     val:bookings.filter(b=>b.status==="confirmed").length,color:"var(--info)" },
+          { label: t("booking.completed"),     val:bookings.filter(b=>b.status==="paid"||b.status==="completed").length, color:"var(--safe)" },
         ].map(item => (
           <div key={item.label} className="card" style={{ padding:"12px 14px", textAlign:"center" }}>
             <div style={{ fontFamily:"var(--fm)", fontWeight:800, fontSize:"20px", color:item.color }}>{item.val}</div>
@@ -539,8 +550,8 @@ export default function BookingsPage() {
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding:"48px 24px", textAlign:"center" }}>
           <div style={{ fontSize:"3rem", marginBottom:"12px" }}>📦</div>
-          <div style={{ fontSize:"15px", fontWeight:700, color:"var(--tx)", marginBottom:"6px" }}>No bookings</div>
-          <div style={{ fontSize:"13px", color:"var(--tx-m)" }}>Go to Discover to find and book cold storage.</div>
+          <div style={{ fontSize:"15px", fontWeight:700, color:"var(--tx)", marginBottom:"6px" }}>{t("booking.no_bookings")}</div>
+          <div style={{ fontSize:"13px", color:"var(--tx-m)" }}>{t("booking.go_discover_desc")}</div>
         </div>
       ) : (
         <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
@@ -556,12 +567,12 @@ export default function BookingsPage() {
 
       {modifying && (
         <ModifyModal booking={modifying} onClose={() => setModifying(null)}
-          onSaved={() => { load(); showToast("Booking updated!"); }} />
+          onSaved={() => { load(); showToast(t("booking.booking_updated_toast")); }} />
       )}
 
       {paying && (
         <PaymentModal booking={paying} onClose={() => setPaying(null)}
-          onSuccess={() => { load(); showToast("Payment successful! Booking is now Paid."); }} />
+          onSuccess={() => { load(); showToast(t("booking.payment_success_toast")); }} />
       )}
 
       {toast && <div className="toast">✓ {toast}</div>}

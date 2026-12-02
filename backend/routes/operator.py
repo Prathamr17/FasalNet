@@ -127,18 +127,26 @@ def assign_delivery(order_id):
 
     op_id = int(get_jwt_identity())
     data  = request.get_json(silent=True) or {}
-    delivery_boy_id = data.get("delivery_boy_id")
+    try:
+        delivery_boy_id = int(data.get("delivery_boy_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid delivery_boy_id is required"}), 400
 
-    if not delivery_boy_id:
-        return jsonify({"error": "delivery_boy_id is required"}), 400
-
-    # Verify order belongs to operator's storage
-    order = query(
-        """SELECT o.*, s.operator_id FROM orders o
-           JOIN storages s ON s.id = o.storage_id
-           WHERE o.id = %s AND s.operator_id = %s""",
-        (order_id, op_id), fetchone=True
-    )
+    # Verify order belongs to operator's storage (or admin)
+    if claims.get("role") == "admin":
+        order = query(
+            """SELECT o.*, s.operator_id FROM orders o
+               JOIN storages s ON s.id = o.storage_id
+               WHERE o.id = %s""",
+            (order_id,), fetchone=True
+        )
+    else:
+        order = query(
+            """SELECT o.*, s.operator_id FROM orders o
+               JOIN storages s ON s.id = o.storage_id
+               WHERE o.id = %s AND s.operator_id = %s""",
+            (order_id, op_id), fetchone=True
+        )
     if not order:
         return jsonify({"error": "Order not found or not in your storage"}), 404
     if order["status"] not in ("confirmed", "pending"):
@@ -242,12 +250,20 @@ def update_storage():
 
     op_id = int(get_jwt_identity())
     data  = request.get_json(silent=True) or {}
-    storage_id = data.get("storage_id")
-    if not storage_id:
-        return jsonify({"error": "storage_id required"}), 400
+    try:
+        storage_id = int(data.get("storage_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid storage_id required"}), 400
 
-    owned = query("SELECT total_capacity_kg FROM storages WHERE id=%s AND operator_id=%s FOR UPDATE",
-                  (storage_id, op_id), fetchone=True)
+    if "status" in data and data["status"] not in ("available", "full", "maintenance"):
+        return jsonify({"error": "Invalid storage status. Must be available, full, or maintenance"}), 400
+
+    if claims.get("role") == "admin":
+        owned = query("SELECT total_capacity_kg FROM storages WHERE id=%s FOR UPDATE",
+                      (storage_id,), fetchone=True)
+    else:
+        owned = query("SELECT total_capacity_kg FROM storages WHERE id=%s AND operator_id=%s FOR UPDATE",
+                      (storage_id, op_id), fetchone=True)
     if not owned:
         return jsonify({"error": "Storage not found or not owned by you"}), 404
 

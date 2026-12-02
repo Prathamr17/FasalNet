@@ -24,6 +24,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import NullPool
 from xgboost import XGBRegressor
+from utils.i18n import normalize_language
 
 log = logging.getLogger(__name__)
 
@@ -470,18 +471,20 @@ FEATURE_COLUMNS = [
 def generate_xgboost_weather_forecast(
     city: str,
     commodity: str,
-    horizon_days: int = 14
+    horizon_days: int = 14,
+    language: str = "en"
 ) -> Dict[str, Any]:
     """
     Train an XGBoost regression model with Open-Meteo weather features and produce
     strictly a 7-day or 14-day agricultural market price forecast.
     """
+    lang = normalize_language(language, "en")
     # 1. Ensure horizon is strictly 7 or 14
     horizon = 14 if int(horizon_days) >= 14 else 7
 
     # 2. Check Cache
     today_str = date.today().isoformat()
-    cache_key = f"{city.lower().strip()}:{commodity.lower().strip()}:h{horizon}:{today_str}"
+    cache_key = f"{city.lower().strip()}:{commodity.lower().strip()}:h{horizon}:{today_str}:{lang}"
     cached = _get_cached_forecast(cache_key)
     if cached:
         return cached
@@ -489,9 +492,16 @@ def generate_xgboost_weather_forecast(
     # 3. Retrieve Historical Price Series
     raw_prices, err = fetch_market_prices(city, commodity, lookback_days=240)
     if err or not raw_prices or len(raw_prices) < 15:
+        if lang == "hi":
+            err_text = f"{city} में {commodity} के विश्वसनीय XGBoost पूर्वानुमान के लिए पर्याप्त डेटा नहीं है। कृपया दूसरा बाज़ार या फसल चुनें।"
+        elif lang == "mr":
+            err_text = f"{city} मधील {commodity} साठी विश्वसनीय XGBoost अंदाजाकरिता पुरेसा डेटा उपलब्ध नाही. कृपया दुसरी बाजार समिती किंवा पीक निवडा."
+        else:
+            err_text = f"Insufficient data for a reliable XGBoost forecast for {commodity} in {city}. Please select another market or commodity."
         return {
             "status": "error",
-            "error": f"Insufficient data for a reliable XGBoost forecast for {commodity} in {city}. Please select another market or commodity.",
+            "language": lang,
+            "error": err_text,
             "data_points_found": len(raw_prices) if raw_prices else 0
         }
 
@@ -691,13 +701,28 @@ def generate_xgboost_weather_forecast(
     # Weather Risk Assessment
     if total_upcoming_rain > 40 or rainy_days_count >= 5:
         weather_risk = "High"
-        weather_risk_note = f"Heavy rainfall ({total_upcoming_rain:.1f} mm over {rainy_days_count} days) expected. Risk of mandi arrival disruptions and quality spoilage."
+        if lang == "hi":
+            weather_risk_note = f"भारी बारिश ({total_upcoming_rain:.1f} मिमी, {rainy_days_count} दिनों में) की संभावना है। मंडी आवक बाधित होने और गुणवत्ता खराब होने का जोखिम।"
+        elif lang == "mr":
+            weather_risk_note = f"मुसळधार पावसाची ({total_upcoming_rain:.1f} मिमी, {rainy_days_count} दिवसांत) शक्यता आहे. बाजार समितीतील आवक विस्कळीत होण्याचा आणि मालाचा दर्जा खालावण्याचा धोका आहे."
+        else:
+            weather_risk_note = f"Heavy rainfall ({total_upcoming_rain:.1f} mm over {rainy_days_count} days) expected. Risk of mandi arrival disruptions and quality spoilage."
     elif total_upcoming_rain > 15 or rainy_days_count >= 2:
         weather_risk = "Moderate"
-        weather_risk_note = f"Moderate rain forecast ({total_upcoming_rain:.1f} mm). Monitor harvest storage and transport delays."
+        if lang == "hi":
+            weather_risk_note = f"मध्यम बारिश का अनुमान ({total_upcoming_rain:.1f} मिमी)। फसल भंडारण और परिवहन में देरी पर नज़र रखें।"
+        elif lang == "mr":
+            weather_risk_note = f"मध्यम पावसाचा अंदाज ({total_upcoming_rain:.1f} मिमी) आहे. काढणीनंतर साठवणूक व वाहतुकीतील विलंबावर लक्ष ठेवा."
+        else:
+            weather_risk_note = f"Moderate rain forecast ({total_upcoming_rain:.1f} mm). Monitor harvest storage and transport delays."
     else:
         weather_risk = "Low"
-        weather_risk_note = "Clear weather conditions favorable for regular harvesting, mandi transport, and price stability."
+        if lang == "hi":
+            weather_risk_note = "साफ मौसम की स्थिति नियमित कटाई, मंडी परिवहन और भाव स्थिरता के लिए अनुकूल है।"
+        elif lang == "mr":
+            weather_risk_note = "स्वच्छ हवामान नियमित काढणी, बाजार समिती वाहतूक आणि दर स्थिरतेसाठी अनुकूल आहे."
+        else:
+            weather_risk_note = "Clear weather conditions favorable for regular harvesting, mandi transport, and price stability."
 
     # Context history (last 14 days) for smooth chart rendering
     actual_context = []
@@ -717,6 +742,7 @@ def generate_xgboost_weather_forecast(
 
     response = {
         "status": "success",
+        "language": lang,
         "model": "XGBoost Regressor + Open-Meteo Exogenous Features",
         "city": city,
         "commodity": commodity,

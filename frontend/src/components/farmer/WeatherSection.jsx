@@ -32,7 +32,7 @@ export default function WeatherSection({
     : typeof weatherData?.advisories === "object" && weatherData?.advisories !== null
     ? Object.entries(weatherData.advisories).map(([k, v]) => ({
         icon: k === "irrigation" ? "💧" : k === "spraying" ? "🌱" : "🌾",
-        title: typeof k === "string" ? k.charAt(0).toUpperCase() + k.slice(1) : "Advisory",
+        title: typeof k === "string" ? t(`mi.${k}`, k.charAt(0).toUpperCase() + k.slice(1)) : t("mi.advisory_fallback", "Advisory"),
         status: v?.status === "Good" || v?.status === "Optimal" || v?.status === "Normal" ? "favorable" : "warning",
         message: v?.action || v?.message || (typeof v === "string" ? v : ""),
       }))
@@ -45,42 +45,42 @@ export default function WeatherSection({
           Icon: Droplets,
           label: t("mi.humidity", "Humidity"),
           value: `${current.humidity ?? 0}%`,
-          sub: (current.humidity ?? 0) > 80 ? "High" : (current.humidity ?? 0) < 40 ? "Low" : "Normal",
+          sub: (current.humidity ?? 0) > 80 ? t("mi.level_high", "High") : (current.humidity ?? 0) < 40 ? t("mi.level_low", "Low") : t("mi.level_normal", "Normal"),
           tone: "text-accent",
         },
         {
           Icon: CloudRain,
           label: t("mi.precipitation", "Rainfall"),
-          value: `${(current.precipitation ?? 0).toFixed(1)} mm`,
-          sub: (current.precipitation ?? 0) > 0 ? "Active Rain" : "No Rain",
+          value: `${(current.precipitation ?? 0).toFixed(1)} ${t("mi.mm_unit", "mm")}`,
+          sub: (current.precipitation ?? 0) > 0 ? t("mi.active_rain", "Active Rain") : t("mi.no_rain", "No Rain"),
           tone: (current.precipitation ?? 0) > 0 ? "text-info" : "text-ink-muted",
         },
         {
           Icon: Umbrella,
           label: t("mi.rain_prob", "Rain Chance"),
           value: `${forecast[0]?.precipitation_probability ?? 0}%`,
-          sub: (forecast[0]?.precipitation_probability ?? 0) > 50 ? "Likely" : "Low risk",
+          sub: (forecast[0]?.precipitation_probability ?? 0) > 50 ? t("mi.rain_likely", "Likely") : t("mi.rain_low_risk", "Low risk"),
           tone: (forecast[0]?.precipitation_probability ?? 0) > 50 ? "text-info" : "text-ink-muted",
         },
         {
           Icon: Wind,
           label: t("mi.wind_speed", "Wind Speed"),
-          value: `${current.wind_speed ?? 0} km/h`,
-          sub: (current.wind_speed ?? 0) > 20 ? "Breezy" : "Gentle",
+          value: `${current.wind_speed ?? 0} ${t("mi.kmh_unit", "km/h")}`,
+          sub: (current.wind_speed ?? 0) > 20 ? t("mi.wind_breezy", "Breezy") : t("mi.wind_gentle", "Gentle"),
           tone: "text-ink-muted",
         },
         {
           Icon: Cloud,
           label: t("mi.cloud_cover", "Cloud Cover"),
           value: `${current.cloud_cover ?? 0}%`,
-          sub: (current.cloud_cover ?? 0) > 75 ? "Overcast" : (current.cloud_cover ?? 0) > 30 ? "Partly cloudy" : "Clear",
+          sub: (current.cloud_cover ?? 0) > 75 ? t("mi.sky_overcast", "Overcast") : (current.cloud_cover ?? 0) > 30 ? t("mi.sky_partly_cloudy", "Partly cloudy") : t("mi.sky_clear", "Clear"),
           tone: "text-ink-muted",
         },
         {
           Icon: Sun,
           label: t("mi.uv_index", "UV Index"),
           value: `${forecast[0]?.uv_index_max ? Number(forecast[0].uv_index_max).toFixed(1) : "—"}`,
-          sub: (forecast[0]?.uv_index_max ?? 0) >= 8 ? "Very High" : (forecast[0]?.uv_index_max ?? 0) >= 6 ? "High" : "Moderate",
+          sub: (forecast[0]?.uv_index_max ?? 0) >= 8 ? t("mi.level_very_high", "Very High") : (forecast[0]?.uv_index_max ?? 0) >= 6 ? t("mi.level_high", "High") : t("mi.level_moderate", "Moderate"),
           tone: "text-warn",
         },
       ]
@@ -145,7 +145,7 @@ export default function WeatherSection({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              title="Refresh Weather"
+              title={t("mi.refresh_weather", "Refresh Weather")}
               className="flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface-light text-ink-muted transition-colors hover:text-accent disabled:opacity-60"
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
@@ -181,7 +181,7 @@ export default function WeatherSection({
                 onClick={onRefresh}
                 className="rounded-md border border-accent-dark bg-accent px-2.5 py-1 text-[11px] font-bold text-accent-fg"
               >
-                Retry
+                {t("mi.retry", "Retry")}
               </button>
             )}
           </motion.div>
@@ -214,7 +214,7 @@ export default function WeatherSection({
                   {current.condition} · {current.badge}
                 </div>
                 <div className="mt-0.5 text-[10.5px] text-ink-soft">
-                  {current.is_day ? "☀️ Day Time" : "🌙 Night Time"} · {current.time ? String(current.time).replace("T", " ") : ""}
+                  {current.is_day ? `☀️ ${t("mi.day_time", "Day Time")}` : `🌙 ${t("mi.night_time", "Night Time")}`} · {current.time ? String(current.time).replace("T", " ") : ""}
                 </div>
               </div>
             </div>
@@ -301,7 +301,7 @@ export default function WeatherSection({
                         }`}
                       >
                         💧 {day.precipitation_probability}%
-                        {(day.precipitation_sum ?? 0) > 0 && ` · ${Number(day.precipitation_sum).toFixed(1)}mm`}
+                        {(day.precipitation_sum ?? 0) > 0 && ` · ${Number(day.precipitation_sum).toFixed(1)}${t("mi.mm_unit", "mm")}`}
                       </div>
                     </div>
                   );

@@ -1,15 +1,18 @@
 // pages/customer/CustomerOrders.js — v3: stepper tracking, graphical stats, notification panel
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { customerAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 
 // ── Order Stepper ───────────────────────────────────────────────
 function OrderStepper({ status }) {
+  const { t } = useTranslation();
   const STEPS = [
-    { key:"booked",    label:"Order Placed",    icon:"📋" },
-    { key:"pending",   label:"Awaiting Review", icon:"⏳" },
-    { key:"confirmed", label:"Confirmed",        icon:"✅" },
-    { key:"delivered", label:"Delivered",        icon:"📦" },
+    { key:"booked",    label:t("customer.step_placed", "Order Placed"),       icon:"📋" },
+    { key:"pending",   label:t("customer.step_awaiting", "Awaiting Review"),  icon:"⏳" },
+    { key:"confirmed", label:t("customer.step_confirmed", "Confirmed"),       icon:"✅" },
+    { key:"delivered", label:t("customer.step_delivered", "Delivered"),       icon:"📦" },
   ];
 
   const ORDER = { booked:0, pending:1, confirmed:2, delivered:3 };
@@ -23,7 +26,10 @@ function OrderStepper({ status }) {
           width:"32px", height:"32px", borderRadius:"50%", display:"flex",
           alignItems:"center", justifyContent:"center", fontSize:"14px" }}>✗</div>
         <span style={{ fontSize:"13px", fontWeight:600, color:"var(--danger)" }}>
-          {status === "cancelled" ? "Cancelled" : "Rejected"} — refund processing
+          {t("customer.refund_processing_tag", {
+            status: t(`orders.status_${status}`, status),
+            defaultValue: `${status === "cancelled" ? "Cancelled" : "Rejected"} — refund processing`
+          })}
         </span>
       </div>
     );
@@ -67,6 +73,8 @@ function OrderStepper({ status }) {
 
 // ── Notification Panel ──────────────────────────────────────────
 function NotificationPanel({ notifications, onClose, onMarkRead }) {
+  const { t, i18n } = useTranslation();
+  const dateLocale = getDateLocale(i18n.language);
   return (
     <>
       {/* Backdrop */}
@@ -76,16 +84,16 @@ function NotificationPanel({ notifications, onClose, onMarkRead }) {
         <div style={{ padding:"20px 20px 16px", borderBottom:"1px solid var(--bd)",
           display:"flex", alignItems:"center", justifyContent:"space-between", flexShrink:0 }}>
           <div>
-            <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)" }}>Notifications</h3>
+            <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)" }}>{t("common.notifications", "Notifications")}</h3>
             <p style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"2px" }}>
-              {notifications.filter(n=>!n.is_read).length} unread
+              {t("customer.unread_count", { count: notifications.filter(n=>!n.is_read).length, defaultValue: `${notifications.filter(n=>!n.is_read).length} unread` })}
             </p>
           </div>
           <div style={{ display:"flex", gap:"8px" }}>
             {notifications.some(n=>!n.is_read) && (
               <button className="btn btn-ghost" onClick={onMarkRead}
                 style={{ fontSize:"11px", padding:"5px 10px" }}>
-                Mark all read
+                {t("customer.mark_all_read", "Mark all read")}
               </button>
             )}
             <button onClick={onClose}
@@ -99,7 +107,7 @@ function NotificationPanel({ notifications, onClose, onMarkRead }) {
           {notifications.length === 0 ? (
             <div style={{ textAlign:"center", padding:"40px 20px", color:"var(--tx-m)" }}>
               <div style={{ fontSize:"2rem", marginBottom:"8px" }}>🔔</div>
-              <div style={{ fontSize:"13px" }}>No notifications yet</div>
+              <div style={{ fontSize:"13px" }}>{t("customer.no_notifications", "No notifications yet")}</div>
             </div>
           ) : notifications.map(n => (
             <div key={n.id} style={{
@@ -113,7 +121,7 @@ function NotificationPanel({ notifications, onClose, onMarkRead }) {
               <div style={{ fontSize:"12px", color:"var(--tx-m)", lineHeight:1.5 }}>{n.message}</div>
               {n.created_at && (
                 <div style={{ fontSize:"10px", color:"var(--tx-s)", marginTop:"4px" }}>
-                  {new Date(n.created_at).toLocaleString("en-IN",{ dateStyle:"medium", timeStyle:"short" })}
+                  {new Date(n.created_at).toLocaleString(dateLocale,{ dateStyle:"medium", timeStyle:"short" })}
                 </div>
               )}
               {!n.is_read && (
@@ -130,6 +138,7 @@ function NotificationPanel({ notifications, onClose, onMarkRead }) {
 
 // ── Donut chart for order stats ─────────────────────────────────
 function OrderDonut({ orders }) {
+  const { t } = useTranslation();
   const conf   = orders.filter(o=>o.status==="confirmed"||o.status==="delivered").length;
   const pend   = orders.filter(o=>o.status==="pending").length;
   const other  = orders.length - conf - pend;
@@ -167,14 +176,14 @@ function OrderDonut({ orders }) {
           <span style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"18px", color:"var(--tx)", lineHeight:1 }}>
             {orders.length}
           </span>
-          <span style={{ fontSize:"9px", color:"var(--tx-s)" }}>total</span>
+          <span style={{ fontSize:"9px", color:"var(--tx-s)" }}>{t("booking.total_count", "total")}</span>
         </div>
       </div>
       <div style={{ display:"flex", flexDirection:"column", gap:"6px" }}>
         {[
-          { label:"Confirmed",  val:conf,  color:"#3F6B33" },
-          { label:"Pending",    val:pend,  color:"#B4741E" },
-          { label:"Other",      val:other, color:"var(--tx-s)" },
+          { label:t("booking.confirmed", "Confirmed"),  val:conf,  color:"#3F6B33" },
+          { label:t("booking.pending", "Pending"),      val:pend,  color:"#B4741E" },
+          { label:t("customer.other_label", "Other"),   val:other, color:"var(--tx-s)" },
         ].map(({ label, val, color }) => (
           <div key={label} style={{ display:"flex", alignItems:"center", gap:"6px" }}>
             <div style={{ width:"8px", height:"8px", borderRadius:"50%", background:color }}/>
@@ -190,6 +199,8 @@ function OrderDonut({ orders }) {
 
 // ── Main page ────────────────────────────────────────────────────
 export default function CustomerOrders() {
+  const { t, i18n } = useTranslation();
+  const dateLocale = getDateLocale(i18n.language);
   const navigate = useNavigate();
   const [orders,        setOrders]        = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -244,9 +255,9 @@ export default function CustomerOrders() {
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start",
         marginBottom:"24px", flexWrap:"wrap", gap:"12px" }} className="anim-fadeup">
         <div>
-          <h1 style={{ fontSize:"22px", fontWeight:800, color:"var(--tx)" }}>My Orders</h1>
+          <h1 style={{ fontSize:"22px", fontWeight:800, color:"var(--tx)" }}>{t("customer.my_orders_title", "My Orders")}</h1>
           <p style={{ fontSize:"13px", color:"var(--tx-m)", marginTop:"3px" }}>
-            Track purchases and delivery status.
+            {t("customer.my_orders_sub", "Track purchases and delivery status.")}
           </p>
         </div>
         {/* Bell button */}
@@ -257,7 +268,7 @@ export default function CustomerOrders() {
             fontSize:"13px", fontWeight:600, color:"var(--tx)",
             boxShadow:"var(--sh2)" }}>
           🔔
-          <span>Notifications</span>
+          <span>{t("common.notifications", "Notifications")}</span>
           {unread > 0 && (
             <span style={{ position:"absolute", top:"-6px", right:"-6px",
               background:"var(--danger)", color:"#fff", borderRadius:"50%",
@@ -274,13 +285,13 @@ export default function CustomerOrders() {
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"16px", marginBottom:"20px" }}>
         <div className="card anim-fadeup d1" style={{ padding:"20px 24px" }}>
           <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
-            letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"14px" }}>Order Summary</div>
+            letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"14px" }}>{t("customer.order_summary", "Order Summary")}</div>
           <OrderDonut orders={orders} />
         </div>
         <div className="card anim-fadeup d2" style={{ padding:"20px 24px" }}>
           <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
             letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"14px" }}>
-            Recent Activity
+            {t("customer.recent_activity", "Recent Activity")}
           </div>
           <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
             {orders.slice(0,3).map(o => (
@@ -297,18 +308,18 @@ export default function CustomerOrders() {
                     {o.product_name}
                   </div>
                   <div style={{ fontSize:"10px", color:"var(--tx-s)" }}>
-                    ₹{parseFloat(o.total_amount||0).toLocaleString("en-IN")}
+                    ₹{parseFloat(o.total_amount||0).toLocaleString(dateLocale)}
                   </div>
                 </div>
                 <span className={`badge badge-${o.status==="confirmed"?"safe":o.status==="pending"?"warn":"neutral"}`}
                   style={{ fontSize:"9px" }}>
-                  {o.status}
+                  {t(`orders.status_${o.status}`, o.status)}
                 </span>
               </div>
             ))}
             {orders.length === 0 && (
               <div style={{ textAlign:"center", padding:"16px", color:"var(--tx-s)", fontSize:"12px" }}>
-                No recent orders
+                {t("customer.no_recent_orders", "No recent orders")}
               </div>
             )}
           </div>
@@ -321,7 +332,7 @@ export default function CustomerOrders() {
           <button key={f} onClick={() => setFilter(f)}
             className={`btn ${filter===f ? "btn-primary" : "btn-ghost"}`}
             style={{ fontSize:"11px", padding:"5px 14px", textTransform:"capitalize" }}>
-            {f==="all" ? `All (${orders.length})` : `${f} (${orders.filter(o=>o.status===f).length})`}
+            {f==="all" ? `${t("booking.all", "All")} (${orders.length})` : `${t(`orders.status_${f}`, f)} (${orders.filter(o=>o.status===f).length})`}
           </button>
         ))}
       </div>
@@ -334,7 +345,7 @@ export default function CustomerOrders() {
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding:"40px", textAlign:"center" }}>
           <div style={{ fontSize:"2.5rem", marginBottom:"10px" }}>📋</div>
-          <div style={{ fontSize:"15px", fontWeight:700, color:"var(--tx)" }}>No orders found</div>
+          <div style={{ fontSize:"15px", fontWeight:700, color:"var(--tx)" }}>{t("customer.no_orders_found", "No orders found")}</div>
         </div>
       ) : filtered.map((order, idx) => {
         const isOpen = expanded === order.id;
@@ -362,13 +373,13 @@ export default function CustomerOrders() {
               </div>
               <div style={{ display:"flex", gap:"10px", alignItems:"center" }}>
                 <span style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>
-                  ₹{parseFloat(order.total_amount||0).toLocaleString("en-IN")}
+                  ₹{parseFloat(order.total_amount||0).toLocaleString(dateLocale)}
                 </span>
                 <span className={`badge badge-${
                   order.status==="confirmed"||order.status==="delivered" ? "safe"
                   : order.status==="pending" ? "warn"
                   : order.status==="rejected" ? "danger" : "neutral"
-                }`}>{order.status}</span>
+                }`}>{t(`orders.status_${order.status}`, order.status)}</span>
                 <span style={{ color:"var(--tx-s)", transition:"transform .2s",
                   transform: isOpen ? "rotate(180deg)" : "none" }}>▼</span>
               </div>
@@ -383,10 +394,10 @@ export default function CustomerOrders() {
 
                 <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"12px" }}>
                   {[
-                    ["Quantity",  `${order.quantity_kg} kg`],
-                    ["Delivery",  order.delivery_date ? new Date(order.delivery_date).toLocaleDateString("en-IN") : "—"],
-                    ["Storage",   order.storage_name || "—"],
-                    ["Ordered",   order.created_at ? new Date(order.created_at).toLocaleDateString("en-IN") : "—"],
+                    [t("orders.quantity", "Quantity"),         `${order.quantity_kg} kg`],
+                    [t("customer.delivery_label", "Delivery"), order.delivery_date ? new Date(order.delivery_date).toLocaleDateString(dateLocale) : "—"],
+                    [t("booking.storage", "Storage"),          order.storage_name || "—"],
+                    [t("customer.ordered_label", "Ordered"),   order.created_at ? new Date(order.created_at).toLocaleDateString(dateLocale) : "—"],
                   ].map(([k,v]) => (
                     <div key={k} style={{ background:"var(--bg-m)", borderRadius:"8px", padding:"8px 12px" }}>
                       <div style={{ fontSize:"10px", color:"var(--tx-s)", marginBottom:"3px" }}>{k}</div>
@@ -405,9 +416,12 @@ export default function CustomerOrders() {
                 {order.status === "rejected" && (
                   <div style={{ background:"var(--danger-bg)", borderRadius:"8px",
                     padding:"10px 12px", fontSize:"12px", color:"var(--danger)" }}>
-                    {order.operator_notes && <div style={{ marginBottom:"4px" }}>Reason: {order.operator_notes}</div>}
+                    {order.operator_notes && <div style={{ marginBottom:"4px" }}>{t("customer.reason_prefix", "Reason:")} {order.operator_notes}</div>}
                     <div style={{ fontWeight:600 }}>
-                      💰 Refund of ₹{parseFloat(order.total_amount||0).toLocaleString("en-IN")} processing in 3–5 days.
+                      {t("customer.refund_in_days", {
+                        amount: parseFloat(order.total_amount||0).toLocaleString(dateLocale),
+                        defaultValue: `💰 Refund of ₹${parseFloat(order.total_amount||0).toLocaleString(dateLocale)} processing in 3–5 days.`
+                      })}
                     </div>
                   </div>
                 )}
@@ -420,7 +434,7 @@ export default function CustomerOrders() {
       {/* Refresh */}
       <div style={{ textAlign:"center", marginTop:"20px" }}>
         <button className="btn btn-ghost" onClick={loadData} style={{ fontSize:"12px" }}>
-          ↻ Refresh
+          ↻ {t("customer.refresh_btn", "Refresh")}
         </button>
       </div>
 

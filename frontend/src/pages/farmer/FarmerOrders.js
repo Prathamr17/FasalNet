@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Package, User, Phone, MapPin, Truck, ShoppingBag } from "lucide-react";
 import { farmerAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 import { Card } from "../../components/ui/Card";
 import { Container } from "../../components/ui/Container";
 import Reveal from "../../components/ui/Reveal";
@@ -134,7 +135,7 @@ export default function FarmerOrders() {
                   <div>
                     <div className="mb-1 text-[15px] font-bold text-ink">{order.product_name}</div>
                     <div className="text-xs text-ink-muted">
-                      {t("orders.order_hash")} #{order.id} · {new Date(order.created_at).toLocaleDateString("en-IN")}
+                      {t("orders.order_hash")} #{order.id} · {new Date(order.created_at).toLocaleDateString(getDateLocale())}
                     </div>
                   </div>
                   <StatusBadge status={order.status} t={t} />
@@ -161,8 +162,8 @@ export default function FarmerOrders() {
                   {[
                     [t("orders.quantity"), `${order.quantity_kg} kg`],
                     [t("orders.price_per_kg"), `₹${parseFloat(order.price_per_kg || 0).toFixed(2)}`],
-                    [t("orders.total_amount"), `₹${parseFloat(order.total_amount || 0).toLocaleString("en-IN")}`],
-                    [t("orders.delivery_date"), order.delivery_date ? new Date(order.delivery_date).toLocaleDateString("en-IN") : "—"],
+                    [t("orders.total_amount"), `₹${parseFloat(order.total_amount || 0).toLocaleString(getDateLocale())}`],
+                    [t("orders.delivery_date"), order.delivery_date ? new Date(order.delivery_date).toLocaleDateString(getDateLocale()) : "—"],
                   ].map(([label, value]) => (
                     <div key={label} className="rounded-md bg-surface-muted p-2.5">
                       <div className="mb-0.5 text-[10px] uppercase tracking-wide text-ink-soft">{label}</div>

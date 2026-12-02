@@ -13,9 +13,20 @@ jest.mock("./services/api", () => ({
   farmerAPI: { predictRisk: jest.fn() },
   operatorAPI: { updateStorage: jest.fn() },
 }));
-jest.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key) => key }),
-}));
+jest.mock("react-i18next", () => {
+  const en = require("./i18n/en.json");
+  const lookup = (key, fallbackOrOpts) => {
+    const val = key.split(".").reduce((acc, part) => (acc && acc[part] !== undefined ? acc[part] : undefined), en);
+    if (typeof val === "string") return val;
+    if (typeof fallbackOrOpts === "string") return fallbackOrOpts;
+    if (fallbackOrOpts && typeof fallbackOrOpts.defaultValue === "string") return fallbackOrOpts.defaultValue;
+    return key;
+  };
+  return {
+    initReactI18next: { type: "3rdParty", init: () => {} },
+    useTranslation: () => ({ t: lookup, i18n: { language: "en", resolvedLanguage: "en" } }),
+  };
+});
 jest.mock("./components/ui/Reveal", () => ({ children }) => children);
 
 let container;

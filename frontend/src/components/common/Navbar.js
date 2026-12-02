@@ -8,18 +8,19 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Moon, Sun, ChevronDown, Menu, X, Settings, LogOut } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
-import i18n from "../../i18n";
+import i18n, { getDateLocale, normalizeLang } from "../../i18n";
 import { cn } from "../../lib/utils";
 import Button from "../ui/Button";
 
 const LANGUAGES = [
-  { code: "en", label: "EN" },
-  { code: "hi", label: "हि" },
-  { code: "mr", label: "मरा" },
+  { code: "en", label: "EN", title: "English" },
+  { code: "hi", label: "हि", title: "हिन्दी" },
+  { code: "mr", label: "मरा", title: "मराठी" },
 ];
 
 export default function Navbar() {
   const { t } = useTranslation();
+  const currentLang = normalizeLang(i18n.resolvedLanguage || i18n.language);
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -78,8 +79,9 @@ export default function Navbar() {
   }, []);
 
   const handleLang = (code) => {
-    i18n.changeLanguage(code);
-    localStorage.setItem("fasalnet_lang", code);
+    const norm = normalizeLang(code);
+    i18n.changeLanguage(norm);
+    localStorage.setItem("fasalnet_lang", norm);
   };
   const handleLogout = () => {
     logout();
@@ -92,7 +94,7 @@ export default function Navbar() {
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + "/");
   const roleClr = ROLE_COLORS[user?.role] || {};
 
-  const dateLocale = i18n.language === "hi" ? "hi-IN" : i18n.language === "mr" ? "mr-IN" : "en-IN";
+  const dateLocale = getDateLocale(currentLang);
   const dateFormatted = new Date()
     .toLocaleDateString(dateLocale, { day: "2-digit", month: "short", year: "numeric" })
     .toUpperCase();
@@ -148,15 +150,19 @@ export default function Navbar() {
               {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
             </button>
 
-            {/* Language switcher — desktop only */}
+            {/* Language switcher — desktop & tablet */}
             <div className="hidden items-center gap-1 sm:flex">
-              {LANGUAGES.map(({ code, label }) => (
+              {LANGUAGES.map(({ code, label, title }) => (
                 <button
                   key={code}
+                  type="button"
+                  title={title}
+                  aria-label={title}
+                  aria-pressed={currentLang === code}
                   onClick={() => handleLang(code)}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-xs font-bold transition-all duration-150",
-                    i18n.language === code
+                    currentLang === code
                       ? "border border-accent/30 bg-accent-pale text-accent shadow-xs"
                       : "border border-transparent text-ink-soft hover:text-ink hover:bg-surface-muted"
                   )}
@@ -280,18 +286,22 @@ export default function Navbar() {
               </Link>
             ))}
             <div className="flex gap-1.5 px-3 pb-1 pt-2.5">
-              {LANGUAGES.map(({ code, label }) => (
+              {LANGUAGES.map(({ code, label, title }) => (
                 <button
                   key={code}
+                  type="button"
+                  title={title}
+                  aria-label={title}
+                  aria-pressed={currentLang === code}
                   onClick={() => handleLang(code)}
                   className={cn(
                     "rounded-md border-[1.5px] px-2.5 py-1 text-[11px] font-semibold",
-                    i18n.language === code
+                    currentLang === code
                       ? "border-accent bg-accent-pale text-accent"
                       : "border-line bg-surface-muted text-ink-muted"
                   )}
                 >
-                  {label}
+                  {label} ({title})
                 </button>
               ))}
             </div>

@@ -20,4 +20,7 @@ CREATE INDEX IF NOT EXISTS idx_mh_market_lookup
 -- Preserve delivery history when its assigned user is removed.
 ALTER TABLE deliveries ALTER COLUMN delivery_boy_id DROP NOT NULL;
 
+-- Ensure products table supports emoji icon column expected by product endpoints.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS image_emoji VARCHAR(10) DEFAULT '🌾';
+
 COMMIT;

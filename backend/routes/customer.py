@@ -8,12 +8,26 @@ POST /api/orders/<id>/cancel    – cancel a pending order
 GET  /api/inventory             – view available inventory
 GET  /api/notifications         – buyer notifications
 """
+from datetime import datetime
+from functools import lru_cache
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from utils.db import query
-from datetime import datetime
 
 customer_bp = Blueprint("customer", __name__, url_prefix="/api")
+
+
+@lru_cache(maxsize=1)
+def _has_image_emoji_col() -> bool:
+    try:
+        row = query(
+            """SELECT 1 FROM information_schema.columns
+               WHERE table_name='products' AND column_name='image_emoji' LIMIT 1""",
+            fetchone=True,
+        )
+        return bool(row)
+    except Exception:
+        return False
 
 
 def _serial(row: dict) -> dict:
@@ -31,12 +45,13 @@ def _serial(row: dict) -> dict:
 def get_products():
     district = request.args.get("district")
     category = request.args.get("category")
+    emoji_sel = "p.image_emoji," if _has_image_emoji_col() else "'🌾'::varchar AS image_emoji,"
 
-    sql = """
+    sql = f"""
         SELECT 
             p.id, p.name, p.category, p.description,
             p.price_per_kg, p.quantity_kg, p.available_kg,
-            p.harvest_age_days, p.risk_level, p.image_emoji,
+            p.harvest_age_days, p.risk_level, {emoji_sel}
             p.created_at, p.updated_at,
             s.id AS storage_id, s.name AS storage_name,
             s.district, s.state, s.address AS storage_address,
@@ -103,8 +118,12 @@ def place_order():
     # Get product details if product_id provided
     product = None
     if product_id:
+        try:
+            product_id = int(product_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid product_id"}), 400
         product = query(
-            "SELECT * FROM products WHERE id = %s AND is_active = true",
+            "SELECT * FROM products WHERE id = %s AND is_active = true FOR UPDATE",
             (product_id,), fetchone=True
         )
         if not product:
@@ -112,6 +131,12 @@ def place_order():
         storage_id = product["storage_id"]
         price_per_kg = float(product["price_per_kg"])
     else:
+        if not storage_id:
+            return jsonify({"error": "product_id or storage_id is required"}), 400
+        try:
+            storage_id = int(storage_id)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Invalid storage_id"}), 400
         # Legacy: use storage pricing
         storage = query(
             "SELECT * FROM storages WHERE id = %s AND status = 'available'",
@@ -121,22 +146,21 @@ def place_order():
             return jsonify({"error": "Storage not available"}), 400
         price_per_kg = float(storage["price_per_kg_per_day"])
 
-    qty = float(data["quantity_kg"])
-    
+    try:
+        qty = float(data["quantity_kg"])
+        duration = int(data.get("duration_days", 1))
+    except (TypeError, ValueError):
+        return jsonify({"error": "quantity_kg and duration_days must be valid numbers"}), 400
+    if not 0 < qty < 10**10 or not 1 <= duration <= 3650:
+        return jsonify({"error": "Invalid quantity_kg or duration_days"}), 400
+
     # Check product availability if product_id provided
     if product:
         if float(product["available_kg"]) < qty:
             return jsonify({"error": "Requested quantity exceeds available stock"}), 400
-    
-    duration     = int(data.get("duration_days", 1))
-    total_amount = round(qty * price_per_kg * duration, 2)
-    delivery_address = data.get("delivery_address", "")
 
-    # Ensure orders table has delivery_address column (idempotent)
-    try:
-        query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_address TEXT DEFAULT ''", commit=True)
-    except Exception:
-        pass
+    total_amount = round(qty * price_per_kg * duration, 2)
+    delivery_address = str(data.get("delivery_address", "") or "").strip()
 
     order = query(
         """INSERT INTO orders
@@ -177,10 +201,13 @@ def place_order():
 @customer_bp.route("/orders", methods=["GET"])
 @jwt_required()
 def get_orders():
+    claims = get_jwt()
+    if claims.get("role") not in ("customer", "admin"):
+        return jsonify({"error": "Only customers can view customer orders"}), 403
     customer_id = int(get_jwt_identity())
     rows = query(
         """SELECT o.*, s.name AS storage_name, s.address, s.district, s.state
-           FROM orders o JOIN storages s ON s.id = o.storage_id
+           FROM orders o LEFT JOIN storages s ON s.id = o.storage_id
            WHERE o.customer_id = %s ORDER BY o.created_at DESC""",
         (customer_id,), fetchall=True
     ) or []
@@ -190,14 +217,23 @@ def get_orders():
 @customer_bp.route("/orders/<int:order_id>/cancel", methods=["POST"])
 @jwt_required()
 def cancel_order(order_id):
+    claims = get_jwt()
+    if claims.get("role") not in ("customer", "admin"):
+        return jsonify({"error": "Only customers can cancel orders"}), 403
     customer_id = int(get_jwt_identity())
     order = query(
-        "SELECT * FROM orders WHERE id=%s AND customer_id=%s", (order_id, customer_id), fetchone=True
+        "SELECT * FROM orders WHERE id=%s AND customer_id=%s FOR UPDATE",
+        (order_id, customer_id), fetchone=True
     )
     if not order:
         return jsonify({"error": "Order not found"}), 404
     if order["status"] != "pending":
         return jsonify({"error": "Only pending orders can be cancelled"}), 409
+    if order.get("product_id"):
+        query(
+            "UPDATE products SET available_kg = available_kg + %s, updated_at = NOW() WHERE id = %s",
+            (order["quantity_kg"], order["product_id"]),
+        )
     updated = query(
         "UPDATE orders SET status='cancelled', updated_at=NOW() WHERE id=%s RETURNING *",
         (order_id,), commit=True

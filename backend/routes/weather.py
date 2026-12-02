@@ -6,6 +6,7 @@ Provides weather endpoints backed by Open-Meteo.
 import logging
 from flask import Blueprint, request, jsonify
 from services.weather_service import fetch_open_meteo_weather
+from utils.i18n import get_request_language
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +53,8 @@ def get_weather_summary():
         days = 14
 
     try:
-        data = fetch_open_meteo_weather(lat, lon, days=days)
+        lang = get_request_language(request)
+        data = fetch_open_meteo_weather(lat, lon, days=days, language=lang)
         return jsonify(data), 200
     except Exception as exc:
         log.exception("Error fetching weather summary for lat=%s, lon=%s", lat, lon)
@@ -76,7 +78,8 @@ def get_current_weather():
         return jsonify({"status": "error", "error": err}), 400
 
     try:
-        data = fetch_open_meteo_weather(lat, lon, days=1)
+        lang = get_request_language(request)
+        data = fetch_open_meteo_weather(lat, lon, days=1, language=lang)
         return jsonify({
             "status": "success",
             "location": data["location"],
@@ -113,7 +116,8 @@ def get_weather_forecast():
         days = 14
 
     try:
-        data = fetch_open_meteo_weather(lat, lon, days=days)
+        lang = get_request_language(request)
+        data = fetch_open_meteo_weather(lat, lon, days=days, language=lang)
         return jsonify({
             "status": "success",
             "location": data["location"],

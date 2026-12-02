@@ -1,14 +1,16 @@
 // components/farmer/FarmerNav.jsx — v9
 // Responsive sub-navbar for the Farmer module
 import { NavLink } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 
 const LINKS = [
-  { to:"/discover",  icon:"🔍", label:"Discover"       },
-  { to:"/bookings",  icon:"📦", label:"Bookings"       },
-  { to:"/ml-predict",icon:"🤖", label:"ML Predictions" },
+  { to:"/discover",  icon:"🔍", labelKey:"nav.discover",       fallback:"Discover"       },
+  { to:"/bookings",  icon:"📦", labelKey:"nav.bookings",       fallback:"My Bookings"    },
+  { to:"/ml-predict",icon:"🤖", labelKey:"nav.ml_predictions", fallback:"Crop Advisor"   },
 ];
 
 export default function FarmerNav() {
+  const { t } = useTranslation();
   return (
     <nav style={{
       background:"var(--bg-l)",
@@ -24,7 +26,7 @@ export default function FarmerNav() {
         margin:"0 auto",
         minWidth:"max-content",
       }}>
-        {LINKS.map(({ to, icon, label }) => (
+        {LINKS.map(({ to, icon, labelKey, fallback }) => (
           <NavLink
             key={to}
             to={to}
@@ -46,7 +48,7 @@ export default function FarmerNav() {
             })}
           >
             <span>{icon}</span>
-            <span>{label}</span>
+            <span>{t(labelKey, fallback)}</span>
           </NavLink>
         ))}
       </div>

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
 import { AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import i18n from "../i18n";
 
 const DEST = {
   farmer: "/discover",
@@ -28,7 +29,7 @@ function useGoogleAuth(onSuccess, onError) {
               if (res && res.credential) {
                 onSuccess(res.credential);
               } else if (onError) {
-                onError("Google sign-in did not return valid credentials.");
+                onError(i18n.t("auth.google_no_creds", "Google sign-in did not return valid credentials."));
               }
             },
             auto_select: false,
@@ -159,7 +160,7 @@ export default function LoginPage() {
       label: t("auth.farmer", "Farmer"),
       phone: "9000000001",
       pass: "farmer123",
-      desc: "Ramesh Jadhav · Kolhapur",
+      desc: t("auth.demo_farmer_desc", "Ramesh Jadhav · Kolhapur"),
       titleColor: "text-[#2D5A27] dark:text-[#86EFAC]",
     },
     {
@@ -168,7 +169,7 @@ export default function LoginPage() {
       label: t("auth.operator", "Storage Operator"),
       phone: "9000000002",
       pass: "operator123",
-      desc: "Sunita Patil · Manager",
+      desc: t("auth.demo_operator_desc", "Sunita Patil · Manager"),
       titleColor: "text-[#2B4570] dark:text-[#93C5FD]",
     },
   ];
@@ -180,10 +181,16 @@ export default function LoginPage() {
     setError("");
     setLoad(true);
     try {
-      const user = await login(form.phone, form.password);
+      const user = await login(form.phone.trim(), form.password);
       navigate(DEST[user.role] || "/", { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || t("auth.invalid_creds", "Invalid phone or password"));
+      if (!err?.response) {
+        setError(t("auth.network_error", "Unable to connect to authentication server. Please check your connection and try again."));
+      } else if (err.response.status >= 500) {
+        setError(err.response?.data?.error || t("auth.server_error", "Authentication server error. Please try again in a moment."));
+      } else {
+        setError(err.response?.data?.error || t("auth.invalid_creds", "Invalid phone or password"));
+      }
     } finally {
       setLoad(false);
     }
@@ -196,7 +203,7 @@ export default function LoginPage() {
       const user = await loginWithGoogle(idToken, "farmer");
       navigate(DEST[user.role] || "/discover", { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || "Google sign-in failed. Please try again.");
+      setError(err.response?.data?.error || t("auth.google_signin_failed", "Google sign-in failed. Please try again."));
     } finally {
       setLoad(false);
     }

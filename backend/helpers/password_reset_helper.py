@@ -26,14 +26,14 @@ class PasswordResetHelper:
                 OTPModel.increment_attempts(record["id"])
                 return False, "Invalid OTP"
 
-            user = query("SELECT id FROM users WHERE email=%s", (email,), fetchone=True)
+            user = query("SELECT id FROM users WHERE LOWER(email)=LOWER(%s) LIMIT 1", (email.strip().lower(),), fetchone=True)
             if not user:
                 return False, "User not found"
 
             query("UPDATE users SET password_hash=%s, updated_at=NOW() WHERE id=%s",
                   (generate_password_hash(new_password), user["id"]), commit=True)
             OTPModel.mark_verified(record["id"])
-            logger.info("Password reset successful for %s", email)
+            logger.info("Password reset successful for user id=%s", user["id"])
             return True, "Password reset successful"
         except Exception as e:
             logger.error("reset_password error for %s: %s", email, e)

@@ -2,6 +2,7 @@
 import { useId, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { bookingAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 
 const DEMO_IDS = new Set([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]);
 const isDemo = (storage) =>
@@ -42,7 +43,7 @@ export default function BookingModal({ storage, riskData, onClose, onSuccess }) 
     e.preventDefault();
     if (!form.crop_name.trim()) { setError(t("booking.crop_name")); return; }
     if (isDemo(storage)) {
-      setError("This is a demo storage — connect the backend to book real storage.");
+      setError(t("booking.demo_storage_error"));
       return;
     }
     setError(""); setLoading(true);
@@ -134,7 +135,7 @@ export default function BookingModal({ storage, riskData, onClose, onSuccess }) 
                 id={`${fieldId}-crop`}
                 className="inp"
                 type="text"
-                placeholder="e.g. Tomato, Wheat, Onion…"
+                placeholder={t("booking.crop_placeholder")}
                 value={form.crop_name}
                 onChange={e => set("crop_name", e.target.value)}
                 required
@@ -167,7 +168,7 @@ export default function BookingModal({ storage, riskData, onClose, onSuccess }) 
               borderRadius:"12px", padding:"14px", textAlign:"center" }}>
               <div style={{ fontFamily:"var(--fm)", fontWeight:800, fontSize:"24px",
                 color:"var(--cp)", lineHeight:1 }}>
-                ₹{parseFloat(total).toLocaleString("en-IN")}
+                ₹{parseFloat(total).toLocaleString(getDateLocale())}
               </div>
               <div style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"4px" }}>
                 {qty} kg × ₹{rate} × {dur} {t("booking.duration_days")}

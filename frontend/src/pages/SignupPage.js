@@ -1,10 +1,11 @@
-// pages/SignupPage.js — multilang: English + Marathi only
+// pages/SignupPage.js — multilang: English, Hindi & Marathi
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ArrowLeft, ArrowRight, MapPin, AlertCircle, Sprout, Factory } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import i18n, { normalizeLang } from "../i18n";
 import OTPVerification from "../components/OTPVerification";
 import { otpAPI } from "../services/api";
 import Button from "../components/ui/Button";
@@ -33,7 +34,7 @@ function useGoogleAuth(onSuccess, onError) {
               if (res && res.credential) {
                 onSuccess(res.credential);
               } else if (onError) {
-                onError("Google sign-up did not return valid credentials.");
+                onError(i18n.t("auth.google_no_creds", "Google sign-up did not return valid credentials."));
               }
             },
             auto_select: false,
@@ -80,7 +81,7 @@ function useGoogleAuth(onSuccess, onError) {
 
 export default function SignupPage() {
   const { t } = useTranslation();
-  const { login, loginWithGoogle } = useAuth();
+  const { loginWithGoogle, setSession } = useAuth();
   const navigate = useNavigate();
 
   const ROLES = [
@@ -90,7 +91,7 @@ export default function SignupPage() {
 
   const [form, setForm] = useState({
     name: "", phone: "", email: "", password: "", role: "farmer",
-    district: "", state: "Maharashtra", language: "en",
+    district: "", state: "Maharashtra", language: normalizeLang(i18n.resolvedLanguage || i18n.language || "en"),
     storage_name: "", storage_capacity: "", storage_address: "",
     storage_district: "", storage_state: "Maharashtra",
     storage_lat: "", storage_lon: "",
@@ -111,7 +112,7 @@ export default function SignupPage() {
       const user = await loginWithGoogle(idToken, form.role || "farmer");
       navigate(DEST_MAP[user.role] || "/discover", { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || "Google sign-up failed. Please try again.");
+      setError(err.response?.data?.error || t("auth.google_signup_failed", "Google sign-up failed. Please try again."));
     } finally {
       setLoad(false);
     }
@@ -175,7 +176,7 @@ export default function SignupPage() {
       await otpAPI.send({ email: form.email, purpose: "SIGNUP" });
       setShowOTP(true);
     } catch (err) {
-      setError(err.response?.data?.error || "Failed to send OTP. Check your email and try again.");
+      setError(err.response?.data?.error || t("auth.otp_send_failed", "Failed to send OTP. Check your email and try again."));
     } finally { setLoad(false); }
   };
 
@@ -186,18 +187,23 @@ export default function SignupPage() {
       await otpAPI.send({ email: form.email, purpose: "SIGNUP" });
       setShowOTP(true);
     } catch (err) {
-      setError(err.response?.data?.error || "Failed to send OTP. Check your email and try again.");
+      setError(err.response?.data?.error || t("auth.otp_send_failed", "Failed to send OTP. Check your email and try again."));
     } finally { setLoad(false); }
   };
 
   const handleOTPVerified = async (otp) => {
     setLoad(true);
     try {
-      const { data } = await otpAPI.signupWithOtp({ ...form, otp });
-      localStorage.setItem("fasalnet_token", data.token);
-      localStorage.setItem("fasalnet_user", JSON.stringify(data.user));
-      await login(form.phone, form.password).catch(() => {});
-      navigate(DEST_MAP[form.role] || "/", { replace: true });
+      const payload = {
+        ...form,
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        otp,
+      };
+      const { data } = await otpAPI.signupWithOtp(payload);
+      setSession(data.token, data.user);
+      navigate(DEST_MAP[data.user?.role || form.role] || "/", { replace: true });
     } catch (err) {
       setError(err.response?.data?.error || "Signup failed. Please try again.");
       setShowOTP(false);
@@ -340,12 +346,12 @@ export default function SignupPage() {
 
                 <form onSubmit={handleSubmit} className="flex flex-col gap-3">
                   {[
-                    ["name", t("auth.name"), "Ramesh Jadhav", "text"],
-                    ["phone", t("auth.phone"), "9876543210", "tel"],
-                    ["email", t("auth.email"), "you@email.com", "email"],
+                    ["name", t("auth.name"), t("auth.name_placeholder", "Ramesh Jadhav"), "text"],
+                    ["phone", t("auth.phone"), t("auth.phone_placeholder", "10-digit mobile number"), "tel"],
+                    ["email", t("auth.email"), t("auth.email_placeholder", "you@email.com"), "email"],
                     ["password", t("auth.password"), t("auth.min_6_chars"), "password"],
-                    ["district", t("auth.district"), "Kolhapur", "text"],
-                    ["state", t("auth.state"), "Maharashtra", "text"],
+                    ["district", t("auth.district"), t("auth.district_placeholder", "Kolhapur"), "text"],
+                    ["state", t("auth.state"), t("auth.state_placeholder", "Maharashtra"), "text"],
                   ].map(([key, label, ph, type]) => (
                     <div key={key}>
                       <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{label}</label>
@@ -366,10 +372,15 @@ export default function SignupPage() {
                     </label>
                     <select
                       value={form.language}
-                      onChange={(e) => set("language", e.target.value)}
+                      onChange={(e) => {
+                        const chosen = normalizeLang(e.target.value);
+                        set("language", chosen);
+                        i18n.changeLanguage(chosen);
+                      }}
                       className="w-full rounded-sm border-[1.5px] border-line bg-surface-light px-3.5 py-2.5 text-sm text-ink outline-none transition-all focus:border-accent focus:shadow-glow-accent"
                     >
                       <option value="en">{t("common.english")}</option>
+                      <option value="hi">{t("common.hindi")}</option>
                       <option value="mr">{t("common.marathi")}</option>
                     </select>
                   </div>
@@ -411,7 +422,7 @@ export default function SignupPage() {
                     </label>
                     <Input
                       type="text"
-                      placeholder="e.g. Jadhav Cold Storage"
+                      placeholder={t("auth.storage_name_placeholder", "e.g. Jadhav Cold Storage")}
                       value={form.storage_name}
                       onChange={(e) => set("storage_name", e.target.value)}
                       className={errors.storage_name ? "border-danger" : ""}
@@ -425,7 +436,7 @@ export default function SignupPage() {
                     </label>
                     <Input
                       type="number"
-                      placeholder="e.g. 50000"
+                      placeholder={t("auth.storage_capacity_placeholder", "e.g. 50000")}
                       min="1"
                       value={form.storage_capacity}
                       onChange={(e) => set("storage_capacity", e.target.value)}
@@ -440,7 +451,7 @@ export default function SignupPage() {
                     </label>
                     <Input
                       type="text"
-                      placeholder="Full address of storage facility"
+                      placeholder={t("auth.storage_address_placeholder", "Full address of storage facility")}
                       value={form.storage_address}
                       onChange={(e) => set("storage_address", e.target.value)}
                     />
@@ -449,21 +460,21 @@ export default function SignupPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{t("auth.district")}</label>
-                      <Input type="text" placeholder="Kolhapur" value={form.storage_district} onChange={(e) => set("storage_district", e.target.value)} />
+                      <Input type="text" placeholder={t("auth.district_placeholder", "Kolhapur")} value={form.storage_district} onChange={(e) => set("storage_district", e.target.value)} />
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{t("auth.state")}</label>
-                      <Input type="text" placeholder="Maharashtra" value={form.storage_state} onChange={(e) => set("storage_state", e.target.value)} />
+                      <Input type="text" placeholder={t("auth.state_placeholder", "Maharashtra")} value={form.storage_state} onChange={(e) => set("storage_state", e.target.value)} />
                     </div>
                   </div>
 
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                      {t("farmer.location")} (for map)
+                      {t("farmer.location")} ({t("auth.for_map", "for map")})
                     </label>
                     <div className="flex items-center gap-2">
-                      <Input type="text" placeholder="Latitude" value={form.storage_lat} onChange={(e) => set("storage_lat", e.target.value)} />
-                      <Input type="text" placeholder="Longitude" value={form.storage_lon} onChange={(e) => set("storage_lon", e.target.value)} />
+                      <Input type="text" placeholder={t("auth.latitude", "Latitude")} value={form.storage_lat} onChange={(e) => set("storage_lat", e.target.value)} />
+                      <Input type="text" placeholder={t("auth.longitude", "Longitude")} value={form.storage_lon} onChange={(e) => set("storage_lon", e.target.value)} />
                       <motion.button
                         whileTap={{ scale: 0.92 }}
                         type="button"

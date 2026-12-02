@@ -15,6 +15,7 @@ import {
   Tag, Sparkles, Wand2, Compass, Grid3x3, Wrench,
 } from "lucide-react";
 import { marketAPI, mlAPI, weatherAPI, aiAPI } from "../../services/api";
+import { getDateLocale, normalizeLang } from "../../i18n";
 import WeatherSection from "../../components/farmer/WeatherSection";
 import AIAgriculturalAdvisor from "../../components/farmer/AIAgriculturalAdvisor";
 import ForecastIntelligencePage from "./ForecastIntelligencePage";
@@ -687,7 +688,7 @@ function LineChart({ series, forecastSeries = [] }) {
   const yTicks = 5;
   const yGrid = Array.from({ length: yTicks + 1 }, (_, i) => {
     const v = minP + ((maxP - minP) * i) / yTicks;
-    return { y: yScale(v), label: `₹${Math.round(v).toLocaleString("en-IN")}` };
+    return { y: yScale(v), label: `₹${Math.round(v).toLocaleString(getDateLocale())}` };
   });
 
   const xStep = Math.max(1, Math.floor(domainDates.length / 7));
@@ -890,10 +891,10 @@ function LineChart({ series, forecastSeries = [] }) {
                 <div style={{ width: 9, height: 9, borderRadius: "50%", background: hit.color, flexShrink: 0 }} />
                 <div style={{ flex: 1, fontSize: "11px", color: "var(--tx-m)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {hit.label.replace(/ APMC$/, "")}
-                  {hit.isForecast && <span style={{ color: "#5C3A5C", marginLeft: 4, fontSize: "11px", fontWeight: 700 }}>Forecast</span>}
+                  {hit.isForecast && <span style={{ color: "#5C3A5C", marginLeft: 4, fontSize: "11px", fontWeight: 700 }}>{t("mi.forecast_label")}</span>}
                 </div>
                 <div style={{ fontWeight: 800, fontSize: "12px", color: "var(--tx)", fontFamily: "var(--fd)", flexShrink: 0 }}>
-                  ₹{hit.price.toLocaleString("en-IN")}
+                  ₹{hit.price.toLocaleString(getDateLocale())}
                 </div>
               </div>
             ))}
@@ -914,7 +915,7 @@ function LineChart({ series, forecastSeries = [] }) {
             <svg width="16" height="6" style={{ flexShrink: 0 }}>
               <line x1="0" y1="3" x2="16" y2="3" stroke={s.color} strokeWidth="2.5" strokeDasharray="5 3" />
             </svg>
-            <span style={{ fontSize: "12px", color: s.color, fontWeight: 600 }}>{s.label} (Forecast)</span>
+            <span style={{ fontSize: "12px", color: s.color, fontWeight: 600 }}>{s.label} {t("mi.forecast_paren")}</span>
           </div>
         ))}
         <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
@@ -965,7 +966,7 @@ function BarChart({ data, valueKey, labelKey, color = "#3F6B33" }) {
           return (
             <g key={i}>
               <rect x={x} y={y} width={bW} height={bH} fill={color} rx="4" opacity="0.85" />
-              <text x={x + bW / 2} y={y - 4} textAnchor="middle" fontSize="10" fill="var(--tx-m)">₹{Math.round(v).toLocaleString("en-IN")}</text>
+              <text x={x + bW / 2} y={y - 4} textAnchor="middle" fontSize="10" fill="var(--tx-m)">₹{Math.round(v).toLocaleString(getDateLocale())}</text>
               <text x={x + bW / 2} y={PAD.t + cH + 14} textAnchor="middle" fontSize="9" fill="var(--tx-s)">{String(d[labelKey]).slice(0, 10)}</text>
             </g>
           );
@@ -1006,11 +1007,11 @@ function HeatmapGrid({ matrix, dates, commodities }) {
                 const v = matrix?.[c]?.[d] || 0;
                 const hasVal = v > 0;
                 return (
-                  <td key={d} title={`${c} | ${d} | ${hasVal ? `₹${Math.round(v).toLocaleString("en-IN")}` : "N/A"}`}
+                  <td key={d} title={`${c} | ${d} | ${hasVal ? `₹${Math.round(v).toLocaleString(getDateLocale())}` : t("mi.na_short")}`}
                     style={{ background: hasVal ? toColor(v) : "var(--bg-l)", padding: "3px 4px", textAlign: "center",
                       color: hasVal ? "transparent" : "var(--tx-s)", fontSize: hasVal ? undefined : "11px",
                       userSelect: "none", border: "1px solid var(--bg)", cursor: "default" }}>
-                    {hasVal ? Math.round(v) : "N/A"}
+                    {hasVal ? Math.round(v) : t("mi.na_short")}
                   </td>
                 );
               })}
@@ -1126,7 +1127,7 @@ function QuickPricePredict({ meta }) {
   const handleSubmit = async (e) => {
     e.preventDefault(); setLoad(true); setErr(""); setRes(null);
     try { const { data } = await mlAPI.price(form); setRes(data); }
-    catch (err) { setErr(err.response?.data?.error || "Prediction failed."); }
+    catch (err) { setErr(err.response?.data?.error || t("ml.prediction_failed_check")); }
     finally { setLoad(false); }
   };
   return (
@@ -1143,7 +1144,7 @@ function QuickPricePredict({ meta }) {
           {[
             { label: t("ml.state"), key: "state", opts: meta?.states || ["Maharashtra"] },
             { label: t("ml.district"), key: "district", opts: meta?.districts?.[form.state] || ["Pune"] },
-            { label: t("ml.commodity"), key: "commodity", opts: meta?.commodities || ["Onion"] },
+            { label: t("ml.commodity"), key: "commodity", opts: (meta?.commodities || ["Onion"]).map(c => ({ v: c, l: t(`crops.${String(c).toLowerCase()}`, c) })) },
             { label: t("ml.month"), key: "month", opts: (meta?.month_names || []).map((m, i) => ({ v: i + 1, l: m })) },
           ].map(({ label, key, opts }) => (
             <div key={key}>
@@ -1156,13 +1157,13 @@ function QuickPricePredict({ meta }) {
         </div>
         {error && <div style={{ color: "var(--danger)", fontSize: "12px", marginBottom: "8px" }}>{error}</div>}
         <button type="submit" style={{ ...BTN, display: "flex", alignItems: "center", gap: "6px" }} disabled={loading}>
-          {loading ? <><Spin /> {t("ml.predicting")}</> : `🔮 ${t("ml.predict_price_btn")}`}
+          {loading ? <><Spin /> {t("ml.predicting")}</> : t("ml.predict_price_btn")}
         </button>
       </form>
       {result && (
         <div style={{ marginTop: "14px", padding: "14px", background: "var(--bg-l)", borderRadius: "10px", border: "1px solid var(--bd)", textAlign: "center" }}>
           <div style={{ fontSize: "10px", color: "var(--tx-s)", textTransform: "uppercase", letterSpacing: "1px" }}>{t("ml.expected_price")}</div>
-          <div style={{ fontSize: "2.2rem", fontWeight: 900, color: "var(--cp)", fontFamily: "var(--fd)", margin: "4px 0" }}>₹{result.prediction?.toLocaleString("en-IN")}</div>
+          <div style={{ fontSize: "2.2rem", fontWeight: 900, color: "var(--cp)", fontFamily: "var(--fd)", margin: "4px 0" }}>₹{result.prediction?.toLocaleString(getDateLocale())}</div>
           <div style={{ fontSize: "11px", color: "var(--tx-s)" }}>{t("ml.per_quintal")} · {result.model}</div>
         </div>
       )}
@@ -1180,7 +1181,7 @@ function QuickMarketRec({ meta }) {
   const handleSubmit = async (e) => {
     e.preventDefault(); setLoad(true); setErr(""); setRes(null);
     try { const { data } = await mlAPI.market(form); setRes(data); }
-    catch (err) { setErr(err.response?.data?.error || "Recommendation failed."); }
+    catch (err) { setErr(err.response?.data?.error || t("ml.recommendation_failed")); }
     finally { setLoad(false); }
   };
   return (
@@ -1196,7 +1197,7 @@ function QuickMarketRec({ meta }) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "12px" }}>
           <div><label style={LBL}>{t("ml.commodity")}</label>
             <select style={INP} value={form.commodity} onChange={e => set("commodity", e.target.value)}>
-              {(meta?.commodities || ["Onion", "Tomato"]).map(c => <option key={c}>{c}</option>)}
+              {(meta?.commodities || ["Onion", "Tomato"]).map(c => <option key={c} value={c}>{t(`crops.${String(c).toLowerCase()}`, c)}</option>)}
             </select></div>
           <div><label style={LBL}>{t("ml.month")}</label>
             <select style={INP} value={form.month} onChange={e => set("month", e.target.value)}>
@@ -1205,7 +1206,7 @@ function QuickMarketRec({ meta }) {
         </div>
         {error && <div style={{ color: "var(--danger)", fontSize: "12px", marginBottom: "8px" }}>{error}</div>}
         <button type="submit" style={{ ...BTN, display: "flex", alignItems: "center", gap: "6px" }} disabled={loading}>
-          {loading ? <><Spin /> {t("ml.predicting")}</> : `🔍 ${t("ml.find_best_market_btn")}`}
+          {loading ? <><Spin /> {t("ml.predicting")}</> : t("ml.find_best_market_btn")}
         </button>
       </form>
       {result?.recommendations && (
@@ -1217,7 +1218,7 @@ function QuickMarketRec({ meta }) {
                 <div style={{ fontWeight: 700, color: "var(--tx)" }}>{m.market}</div>
                 <div style={{ color: "var(--tx-s)", fontSize: "11px" }}>{m.district}</div>
               </div>
-              <div style={{ fontWeight: 800, fontSize: "14px", color: m.rank === 1 ? "var(--cp)" : "var(--tx)", fontFamily: "var(--fd)" }}>₹{m.predicted_price?.toLocaleString("en-IN")}</div>
+              <div style={{ fontWeight: 800, fontSize: "14px", color: m.rank === 1 ? "var(--cp)" : "var(--tx)", fontFamily: "var(--fd)" }}>₹{m.predicted_price?.toLocaleString(getDateLocale())}</div>
             </div>
           ))}
         </div>
@@ -1288,6 +1289,8 @@ export default function FarmerMarketIntelligencePage() {
 
   const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(""), 3500); };
 
+  const currentLang = normalizeLang(i18n?.resolvedLanguage || i18n?.language);
+
   const fetchWeather = useCallback((lat, lon, days = 14, label = "") => {
     if (lat == null || lon == null) return;
     setWeatherLoading(true);
@@ -1295,21 +1298,21 @@ export default function FarmerMarketIntelligencePage() {
     if (label) {
       setUserCoords(prev => ({ lat, lon, label: label || prev?.label || "Local Area" }));
     }
-    weatherAPI.summary({ lat, lon, days })
+    weatherAPI.summary({ lat, lon, days, language: currentLang })
       .then(res => {
         if (res.data?.status === "success") {
           setWeatherData(res.data);
         } else {
-          setWeatherError(res.data?.error || "Unable to load weather data");
+          setWeatherError(res.data?.error || t("mi.weather_error", "Unable to load weather data"));
         }
       })
       .catch(err => {
-        setWeatherError(err.response?.data?.error || err.message || "Failed to load weather data");
+        setWeatherError(err.response?.data?.error || err.message || t("mi.weather_error", "Failed to load weather data"));
       })
       .finally(() => {
         setWeatherLoading(false);
       });
-  }, []);
+  }, [currentLang, t]);
 
   const handleWeatherDaysChange = (days) => {
     setWeatherDays(days);
@@ -1611,7 +1614,7 @@ export default function FarmerMarketIntelligencePage() {
   const animatedPriceChange  = useCountUp(priceChangeVal != null ? Math.round(priceChangeVal) : null);
 
   const currentModalPrice = animatedPrimaryPrice != null
-    ? `₹${animatedPrimaryPrice.toLocaleString("en-IN")}`
+    ? `₹${animatedPrimaryPrice.toLocaleString(getDateLocale(currentLang))}`
     : "—";
 
   const currentPriceDate = (lineSeries[0]?.points?.length && lineSeries[0].points[lineSeries[0].points.length - 1]?.date)
@@ -1620,7 +1623,7 @@ export default function FarmerMarketIntelligencePage() {
     || "";
 
   const forecastTargetPrice = animatedTargetPrice != null
-    ? `₹${animatedTargetPrice.toLocaleString("en-IN")}`
+    ? `₹${animatedTargetPrice.toLocaleString(getDateLocale(currentLang))}`
     : "—";
 
   const forecastTargetDate = (arimaData?.forecast?.length && arimaData.forecast[arimaData.forecast.length - 1]?.date)
@@ -1657,14 +1660,21 @@ export default function FarmerMarketIntelligencePage() {
     showToast(`📍 ${t("mi.switch_market", "Switched market to")}: ${marketName.replace(/ APMC$/i, '')}`);
   };
 
-  // Auto-run forecast on primary market / commodity / days change
+  // Auto-run forecast on primary market / commodity / days / language change
   useEffect(() => {
     if (selectedCities.length > 0 && commodity) {
       handleArimaForecast();
     }
-  }, [selectedCities[0], commodity, arimaDays]);
+  }, [selectedCities[0], commodity, arimaDays, currentLang]);
 
-  const dateLocale  = i18n.language === "mr" ? "mr-IN" : i18n.language === "hi" ? "hi-IN" : "en-IN";
+  // Re-fetch weather when UI language changes so Open-Meteo advisories & day names update
+  useEffect(() => {
+    if (userCoords?.lat != null && userCoords?.lon != null) {
+      fetchWeather(userCoords.lat, userCoords.lon, weatherDays, userCoords.label);
+    }
+  }, [currentLang]);
+
+  const dateLocale  = getDateLocale(currentLang);
   const todayFmt    = new Date().toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" });
   const tomorrowFmt = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" }); })();
 
@@ -1828,7 +1838,7 @@ export default function FarmerMarketIntelligencePage() {
               onChange={e => setCommodity(e.target.value)}
             >
               <option value="">— {t("market.all_commodities", "All Commodities")} —</option>
-              {(commodities || []).map(c => <option key={c} value={c}>{c}</option>)}
+              {(commodities || []).map(c => <option key={c} value={c}>{t(`crops.${c.toLowerCase()}`, c)}</option>)}
             </select>
 
             <div style={{
@@ -1853,7 +1863,7 @@ export default function FarmerMarketIntelligencePage() {
                       cursor: "pointer", transition: "all .12s", fontWeight: isSel ? 700 : 500
                     }}
                   >
-                    {crop}
+                    {t(`crops.${crop.toLowerCase()}`, crop)}
                   </button>
                 );
               })}
@@ -1865,7 +1875,7 @@ export default function FarmerMarketIntelligencePage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <label style={LBL}>📅 {t("market.date_range", "Date Range & Horizon")}</label>
               <div style={{ display: "flex", gap: "4px" }}>
-                {[{ label: "7d", d: 7 }, { label: "30d", d: 30 }, { label: "90d", d: 90 }, { label: "1yr", d: 365 }].map(({ label, d }) => (
+                {[{ label: `7${t("mi.day_short", "d")}`, d: 7 }, { label: `30${t("mi.day_short", "d")}`, d: 30 }, { label: `90${t("mi.day_short", "d")}`, d: 90 }, { label: t("mi.year_short", "1yr"), d: 365 }].map(({ label, d }) => (
                   <button
                     key={label}
                     type="button"
@@ -1913,7 +1923,7 @@ export default function FarmerMarketIntelligencePage() {
                       cursor: "pointer", transition: "all 0.15s ease"
                     }}
                   >
-                    {d}D {t("mi.horizon", "Horizon")}
+                    {d}{t("mi.days").charAt(0)} {t("mi.horizon", "Horizon")}
                   </button>
                 ))}
               </div>
@@ -1945,12 +1955,12 @@ export default function FarmerMarketIntelligencePage() {
                 <Tag size={12} /> {t("mi.kpi_current_price", "Current Modal Price")}
               </span>
               <span className="shrink-0 rounded-md bg-accent-pale px-1.5 py-0.5 text-[10px] font-bold text-accent">
-                Actual
+                {t("mi.actual_badge")}
               </span>
             </div>
             <div style={{ fontSize: "1.75rem", fontWeight: 900, color: "var(--tx)", fontFamily: "var(--fd)", lineHeight: 1.1 }}>
               {currentModalPrice}
-              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "var(--tx-s)", marginLeft: "4px" }}>/quintal</span>
+              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "var(--tx-s)", marginLeft: "4px" }}>{t("mi.per_quintal_slash")}</span>
             </div>
             <div style={{ fontSize: "11px", color: "var(--tx-m)", marginTop: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {currentPriceDate ? `${currentPriceDate} · ` : ""}{formatMarketDisplayName(primaryCity) || t("market.active", "Active")}
@@ -1966,10 +1976,10 @@ export default function FarmerMarketIntelligencePage() {
             </div>
             <div style={{ fontSize: "1.75rem", fontWeight: 900, color: "var(--cp)", fontFamily: "var(--fd)", lineHeight: 1.1 }}>
               {forecastTargetPrice}
-              <span style={{ fontSize: "12.5px", fontWeight: 500, color: "var(--tx-s)", marginLeft: "4px" }}>/quintal</span>
+              <span style={{ fontSize: "12.5px", fontWeight: 500, color: "var(--tx-s)", marginLeft: "4px" }}>{t("mi.per_quintal_slash")}</span>
             </div>
             <div style={{ fontSize: "12px", color: "var(--tx-m)", marginTop: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {forecastTargetDate ? `Target: ${forecastTargetDate}` : `${arimaDays}-Day Horizon`}
+              {forecastTargetDate ? `${t("mi.target_prefix")} ${forecastTargetDate}` : t("mi.horizon_days_label", { days: arimaDays })}
             </div>
           </RevealItem>
 
@@ -1980,7 +1990,7 @@ export default function FarmerMarketIntelligencePage() {
                 {isPriceUp ? <TrendingUp size={12} /> : <TrendingDown size={12} />} {t("mi.kpi_price_change", "Expected Price Change")}
               </span>
               <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${isPriceUp ? "bg-safe-bg text-safe" : "bg-danger-bg text-danger"}`}>
-                {isPriceUp ? "Bullish" : "Bearish"}
+                {isPriceUp ? t("mi.bullish_badge") : t("mi.bearish_badge")}
               </span>
             </div>
             <div className={`font-display text-[1.75rem] font-black leading-none ${isPriceUp ? "text-safe" : "text-danger"}`}>
@@ -2003,11 +2013,11 @@ export default function FarmerMarketIntelligencePage() {
                 <MapPin size={12} /> {t("mi.kpi_best_nearby", "Best Nearby Mandi")}
               </span>
               <span className="shrink-0 rounded-md bg-accent-pale px-1.5 py-0.5 text-[10px] font-bold text-accent">
-                ≤ 40 km
+                ≤ 40 {t("farmer.km_unit")}
               </span>
             </div>
             <div
-              title={bestNearby?.market || primaryCity || "Local APMC"}
+              title={bestNearby?.market || primaryCity || t("mi.local_apmc")}
               style={{
                 fontSize: "1.35rem",
                 fontWeight: 900,
@@ -2019,10 +2029,10 @@ export default function FarmerMarketIntelligencePage() {
                 textOverflow: "ellipsis"
               }}
             >
-              {formatMarketDisplayName(bestNearby ? bestNearby.market : primaryCity) || "Local APMC"}
+              {formatMarketDisplayName(bestNearby ? bestNearby.market : primaryCity) || t("mi.local_apmc")}
             </div>
             <div style={{ fontSize: "11px", color: "var(--tx-m)", marginTop: "4px" }} className="truncate">
-              {bestNearby?.distanceKm ? `${bestNearby.distanceKm} km away` : t("mi.within_radius", "Within 40 km radius")}
+              {bestNearby?.distanceKm ? t("mi.km_away", { km: bestNearby.distanceKm }) : t("mi.within_radius", "Within 40 km radius")}
               {bestNearby?.diff != null && bestNearby.diff > 0 && (
                 <strong className="ml-1 text-safe">+₹{bestNearby.diff}/q</strong>
               )}
@@ -2038,7 +2048,7 @@ export default function FarmerMarketIntelligencePage() {
           <div>
             <div className="flex items-center gap-2 font-display text-base font-extrabold text-ink">
               <Compass size={17} className="text-accent" />
-              <span>{t("market.price_trend", "Price Intelligence")} — <span style={{ color: "var(--cp)" }}>{commodity || t("market.all_commodities", "All Commodities")}</span></span>
+              <span>{t("market.price_trend", "Price Intelligence")} — <span style={{ color: "var(--cp)" }}>{commodity ? t(`crops.${String(commodity).toLowerCase()}`, commodity) : t("market.all_commodities", "All Commodities")}</span></span>
             </div>
             <div style={{ fontSize: "11.5px", color: "var(--tx-m)", marginTop: "2px" }}>
               {selectedCities.length > 0 ? selectedCities.map(c => c.replace(/ APMC$/i, '')).join(', ') : t("mi.select_markets_prompt", "Select markets to analyze live price trends & multi-horizon forecasts.")}
@@ -2087,9 +2097,9 @@ export default function FarmerMarketIntelligencePage() {
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", flexWrap: "wrap", gap: "8px" }}>
                 <div style={{ fontSize: "12.5px", color: "var(--tx-s)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-                  <span>● Solid: Actual APMC Price</span>
-                  <span>╌╌ Dashed: Price Forecast</span>
-                  <span>▒ Shaded: Min–Max Range Band</span>
+                  <span>{t("mi.legend_solid")}</span>
+                  <span>{t("mi.legend_dashed")}</span>
+                  <span>{t("mi.legend_band")}</span>
                 </div>
                 {(loading || arimaLoading) && <Spin />}
               </div>
@@ -2152,9 +2162,9 @@ export default function FarmerMarketIntelligencePage() {
                       <div style={{ width: 26, height: 26, borderRadius: "50%", flexShrink: 0, background: i === 0 ? "var(--cp)" : "var(--bg)", color: i === 0 ? "var(--bg)" : "var(--tx-s)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "11px", fontWeight: 800, border: "1px solid var(--bd)" }}>{i + 1}</div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 700, fontSize: "13px", color: "var(--tx)" }}>{d.market}</div>
-                        <div style={{ fontSize: "11px", color: "var(--tx-s)" }}>{t("market.min", "Min")} ₹{Number(d.min_price).toLocaleString("en-IN")} · {t("market.max", "Max")} ₹{Number(d.max_price).toLocaleString("en-IN")}</div>
+                        <div style={{ fontSize: "11px", color: "var(--tx-s)" }}>{t("market.min", "Min")} ₹{Number(d.min_price).toLocaleString(dateLocale)} · {t("market.max", "Max")} ₹{Number(d.max_price).toLocaleString(dateLocale)}</div>
                       </div>
-                      <div style={{ fontWeight: 900, fontFamily: "var(--fd)", fontSize: "16px", color: i === 0 ? "var(--cp)" : "var(--tx)" }}>₹{Number(d.avg_modal).toLocaleString("en-IN")}</div>
+                      <div style={{ fontWeight: 900, fontFamily: "var(--fd)", fontSize: "16px", color: i === 0 ? "var(--cp)" : "var(--tx)" }}>₹{Number(d.avg_modal).toLocaleString(dateLocale)}</div>
                     </div>
                   ))}
                 </div>

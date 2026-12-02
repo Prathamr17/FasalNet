@@ -1,20 +1,25 @@
 // pages/delivery/DeliveryBoyPage.js — Delivery boy dashboard
 import { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { deliveryAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 
 function StatusBadge({ status }) {
+  const { t } = useTranslation();
   const map = {
-    assigned:   { class:"badge-info",    label:"Assigned" },
-    picked_up:  { class:"badge-warn",    label:"Picked Up" },
-    in_transit: { class:"badge-info",    label:"In Transit" },
-    delivered:  { class:"badge-safe",    label:"Delivered" },
-    failed:     { class:"badge-danger",  label:"Failed" },
+    assigned:   { class:"badge-info",    label: t("delivery.assigned") },
+    picked_up:  { class:"badge-warn",    label: t("delivery.picked_up") },
+    in_transit: { class:"badge-info",    label: t("delivery.in_transit") },
+    delivered:  { class:"badge-safe",    label: t("delivery.delivered") },
+    failed:     { class:"badge-danger",  label: t("delivery.failed") },
   };
   const cfg = map[status] || map.assigned;
   return <span className={`badge ${cfg.class}`}>{cfg.label}</span>;
 }
 
 function DeliveryCard({ delivery, onUpdate }) {
+  const { t } = useTranslation();
+  const locale = getDateLocale();
   const [acting, setActing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [paymentConfirm, setPaymentConfirm] = useState(false);
@@ -27,7 +32,7 @@ function DeliveryCard({ delivery, onUpdate }) {
       await deliveryAPI.updateStatus(delivery.id, "picked_up");
       onUpdate();
     } catch (err) {
-      setError("Failed to update status");
+      setError(t("delivery.failed_update_status"));
     } finally {
       setActing(false);
     }
@@ -40,7 +45,7 @@ function DeliveryCard({ delivery, onUpdate }) {
       await deliveryAPI.updateStatus(delivery.id, "in_transit");
       onUpdate();
     } catch (err) {
-      setError("Failed to update status");
+      setError(t("delivery.failed_update_status"));
     } finally {
       setActing(false);
     }
@@ -48,7 +53,7 @@ function DeliveryCard({ delivery, onUpdate }) {
 
   const handleDeliver = async () => {
     if (!paymentConfirm) {
-      setError("Please confirm payment received from customer");
+      setError(t("delivery.confirm_payment_error"));
       return;
     }
     setActing(true);
@@ -57,7 +62,7 @@ function DeliveryCard({ delivery, onUpdate }) {
       await deliveryAPI.completeDelivery(delivery.id, { payment_received: true });
       onUpdate();
     } catch (err) {
-      setError("Failed to complete delivery");
+      setError(t("delivery.failed_complete"));
     } finally {
       setActing(false);
     }
@@ -78,7 +83,7 @@ function DeliveryCard({ delivery, onUpdate }) {
             {delivery.product_name}
           </div>
           <div style={{ fontSize:"12px", color:"var(--tx-m)" }}>
-            Order #{delivery.order_id} · {delivery.quantity_kg} kg
+            {t("delivery.order_number", { id: delivery.order_id })} · {delivery.quantity_kg} kg
           </div>
         </div>
         <StatusBadge status={delivery.status} />
@@ -89,7 +94,7 @@ function DeliveryCard({ delivery, onUpdate }) {
         <div style={{ background:"var(--bg-m)", borderRadius:"8px", padding:"12px" }}>
           <div style={{ fontSize:"10px", fontWeight:600, color:"var(--tx-m)", 
             textTransform:"uppercase", letterSpacing:".5px", marginBottom:"6px" }}>
-            Pickup From
+            {t("delivery.pickup_from")}
           </div>
           <div style={{ fontSize:"13px", fontWeight:600, color:"var(--tx)", marginBottom:"2px" }}>
             🌾 {delivery.farmer_name}
@@ -107,7 +112,7 @@ function DeliveryCard({ delivery, onUpdate }) {
         <div style={{ background:"var(--bg-m)", borderRadius:"8px", padding:"12px" }}>
           <div style={{ fontSize:"10px", fontWeight:600, color:"var(--tx-m)", 
             textTransform:"uppercase", letterSpacing:".5px", marginBottom:"6px" }}>
-            Deliver To
+            {t("delivery.deliver_to")}
           </div>
           <div style={{ fontSize:"13px", fontWeight:600, color:"var(--tx)", marginBottom:"2px" }}>
             👤 {delivery.customer_name}
@@ -127,10 +132,10 @@ function DeliveryCard({ delivery, onUpdate }) {
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(100px, 1fr))", 
         gap:"8px", marginBottom:"12px" }}>
         {[
-          { label:"Amount",       value:`₹${parseFloat(delivery.total_amount||0).toLocaleString("en-IN")}` },
-          { label:"Delivery Date", value:delivery.delivery_date ? 
-            new Date(delivery.delivery_date).toLocaleDateString("en-IN") : "—" },
-          { label:"Assigned",     value:new Date(delivery.assigned_at).toLocaleDateString("en-IN") },
+          { label: t("delivery.amount_label"),   value:`₹${parseFloat(delivery.total_amount||0).toLocaleString(locale)}` },
+          { label: t("delivery.delivery_date"),  value:delivery.delivery_date ? 
+            new Date(delivery.delivery_date).toLocaleDateString(locale) : "—" },
+          { label: t("delivery.assigned_label"), value:new Date(delivery.assigned_at).toLocaleDateString(locale) },
         ].map(item => (
           <div key={item.label} style={{ background:"var(--bg-m)", borderRadius:"7px", padding:"8px" }}>
             <div style={{ fontSize:"9px", color:"var(--tx-s)", marginBottom:"2px",
@@ -149,14 +154,14 @@ function DeliveryCard({ delivery, onUpdate }) {
         {canPickup && (
           <button className="btn btn-primary" onClick={handlePickup} disabled={acting}
             style={{ width:"100%", fontSize:"13px" }}>
-            ✓ Mark as Picked Up
+            {t("delivery.pickup_btn")}
           </button>
         )}
 
         {canTransit && (
           <button className="btn btn-primary" onClick={handleInTransit} disabled={acting}
             style={{ width:"100%", fontSize:"13px" }}>
-            🚚 Mark In Transit
+            🚚 {t("delivery.in_transit_btn")}
           </button>
         )}
 
@@ -168,13 +173,13 @@ function DeliveryCard({ delivery, onUpdate }) {
                 onChange={e => setPaymentConfirm(e.target.checked)}
                 style={{ width:"16px", height:"16px", cursor:"pointer" }} />
               <span style={{ fontSize:"12px", fontWeight:600, color:"var(--tx)" }}>
-                ✓ Payment received from customer
+                {t("delivery.payment_received_checkbox")}
               </span>
             </label>
             <button className="btn btn-safe" onClick={handleDeliver} 
               disabled={acting || !paymentConfirm}
               style={{ width:"100%", fontSize:"13px" }}>
-              ✓ Mark as Delivered
+              {t("delivery.deliver_btn")}
             </button>
           </div>
         )}
@@ -183,12 +188,12 @@ function DeliveryCard({ delivery, onUpdate }) {
           <div style={{ background:"var(--safe-bg)", borderRadius:"8px", padding:"12px",
             textAlign:"center", border:"1px solid rgba(63,107,51,.2)" }}>
             <div style={{ fontSize:"13px", fontWeight:700, color:"var(--safe)" }}>
-              ✓ Delivery Completed
+              {t("delivery.delivery_completed")}
             </div>
             <div style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"2px" }}>
               {delivery.delivered_at ? 
-                `Delivered on ${new Date(delivery.delivered_at).toLocaleString("en-IN")}` : 
-                "Delivery confirmed"}
+                t("delivery.delivered_on", { date: new Date(delivery.delivered_at).toLocaleString(locale) }) : 
+                t("delivery.delivery_confirmed")}
             </div>
           </div>
         )}
@@ -197,13 +202,13 @@ function DeliveryCard({ delivery, onUpdate }) {
           background:"transparent", border:"none", cursor:"pointer",
           fontSize:"12px", color:"var(--cp)", fontWeight:600, padding:"4px",
         }}>
-          {showDetails ? "▼ Hide Details" : "▶ Show Details"}
+          {showDetails ? t("delivery.hide_details") : t("delivery.show_details")}
         </button>
 
         {showDetails && delivery.notes && (
           <div style={{ fontSize:"12px", color:"var(--tx-m)", padding:"10px",
             background:"var(--bg-m)", borderRadius:"8px" }}>
-            <strong>Notes:</strong> {delivery.notes}
+            <strong>{t("delivery.notes_prefix")}</strong> {delivery.notes}
           </div>
         )}
       </div>
@@ -212,6 +217,7 @@ function DeliveryCard({ delivery, onUpdate }) {
 }
 
 export default function DeliveryBoyPage() {
+  const { t } = useTranslation();
   const [deliveries, setDeliveries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("active"); // active, completed, all
@@ -250,10 +256,10 @@ export default function DeliveryBoyPage() {
       {/* Header */}
       <div style={{ marginBottom:"24px" }}>
         <h1 style={{ fontSize:"24px", fontWeight:800, color:"var(--tx)", marginBottom:"6px" }}>
-          My Deliveries
+          {t("delivery.my_deliveries")}
         </h1>
         <p style={{ fontSize:"13px", color:"var(--tx-m)" }}>
-          Manage your assigned delivery tasks
+          {t("delivery.manage_tasks_sub")}
         </p>
       </div>
 
@@ -261,9 +267,9 @@ export default function DeliveryBoyPage() {
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(150px, 1fr))", 
         gap:"12px", marginBottom:"20px" }}>
         {[
-          { label:"Total",     value:stats.total,     color:"var(--cp)",   bg:"var(--cp-pale)" },
-          { label:"Active",    value:stats.active,    color:"var(--warn)", bg:"var(--warn-bg)" },
-          { label:"Completed", value:stats.completed, color:"var(--safe)", bg:"var(--safe-bg)" },
+          { label: t("delivery.total"),     value:stats.total,     color:"var(--cp)",   bg:"var(--cp-pale)" },
+          { label: t("delivery.active"),    value:stats.active,    color:"var(--warn)", bg:"var(--warn-bg)" },
+          { label: t("delivery.completed"), value:stats.completed, color:"var(--safe)", bg:"var(--safe-bg)" },
         ].map((stat, i) => (
           <div key={i} className="card" style={{ padding:"16px" }}>
             <div style={{ fontSize:"11px", fontWeight:600, color:"var(--tx-m)", 
@@ -280,9 +286,9 @@ export default function DeliveryBoyPage() {
       {/* Filter tabs */}
       <div style={{ display:"flex", gap:"8px", marginBottom:"16px", flexWrap:"wrap" }}>
         {[
-          { id:"active",    label:"Active",    count:stats.active },
-          { id:"completed", label:"Completed", count:stats.completed },
-          { id:"all",       label:"All",       count:stats.total },
+          { id:"active",    label: t("delivery.active"),    count:stats.active },
+          { id:"completed", label: t("delivery.completed"), count:stats.completed },
+          { id:"all",       label: t("delivery.all"),       count:stats.total },
         ].map(tab => (
           <button key={tab.id} onClick={() => setFilter(tab.id)} style={{
             padding:"8px 16px", borderRadius:"10px", cursor:"pointer",
@@ -306,10 +312,10 @@ export default function DeliveryBoyPage() {
         <div className="card" style={{ padding:"60px 20px", textAlign:"center" }}>
           <div style={{ fontSize:"3rem", marginBottom:"12px" }}>🚚</div>
           <div style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)", marginBottom:"6px" }}>
-            No {filter !== "all" && filter} deliveries
+            {t("delivery.no_deliveries", { filter: filter !== "all" ? t(`delivery.${filter}`) : "" })}
           </div>
           <p style={{ fontSize:"13px", color:"var(--tx-m)" }}>
-            Assigned deliveries will appear here
+            {t("delivery.assigned_will_appear")}
           </p>
         </div>
       ) : (

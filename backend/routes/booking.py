@@ -71,14 +71,21 @@ def create_booking():
         return jsonify({"error": f"Missing: {', '.join(missing)}"}), 400
 
     try:
+        storage_id = int(data["storage_id"])
         quantity, dur = _booking_terms(data["quantity_kg"], data.get("duration_days", 7))
         harvest_age = int(data.get("harvest_age_days") or 0)
+        datetime.strptime(str(data["pickup_date"]).split("T")[0], "%Y-%m-%d")
     except (InvalidOperation, TypeError, ValueError):
-        return jsonify({"error": "Invalid quantity, duration or harvest age"}), 400
+        return jsonify({"error": "Invalid storage_id, quantity, duration, pickup_date or harvest age"}), 400
+    if harvest_age < 0:
+        return jsonify({"error": "Invalid harvest age"}), 400
+    risk = str(data.get("risk", "SAFE")).upper()
+    if risk not in ("SAFE", "RISKY", "CRITICAL"):
+        return jsonify({"error": "Invalid risk level"}), 400
 
     storage = query(
         "SELECT * FROM storages WHERE id=%s AND status='available' FOR UPDATE",
-        (data["storage_id"],), fetchone=True
+        (storage_id,), fetchone=True
     )
     if not storage:
         return jsonify({"error": "Storage not available"}), 400
@@ -101,10 +108,10 @@ def create_booking():
               risk,pickup_date,duration_days,total_price,status,created_at)
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW())
            RETURNING *""",
-        (uid, data["storage_id"], data["crop_type"],
+        (uid, storage_id, str(data["crop_type"]).strip(),
          quantity, harvest_age,
-         data.get("risk", "SAFE").upper(),
-         data["pickup_date"], dur, total, "pending" if operator_id else "confirmed"),
+         risk,
+         str(data["pickup_date"]).split("T")[0], dur, total, "pending" if operator_id else "confirmed"),
         commit=True
     )
 
@@ -165,7 +172,7 @@ def list_bookings():
                WHERE b.farmer_id=%s ORDER BY b.created_at DESC""",
             (uid,), fetchall=True
         ) or []
-    else:
+    elif role == "operator":
         rows = query(
             """SELECT b.*, s.name AS storage_name, s.address, s.district,
                       u.name AS farmer_name, u.phone AS farmer_phone,
@@ -176,6 +183,19 @@ def list_bookings():
                WHERE s.operator_id=%s ORDER BY b.created_at DESC""",
             (uid,), fetchall=True
         ) or []
+    elif role == "admin":
+        rows = query(
+            """SELECT b.*, s.name AS storage_name, s.address, s.district,
+                      u.name AS farmer_name, u.phone AS farmer_phone,
+                      EXTRACT(EPOCH FROM (NOW()-b.created_at))/60 AS age_minutes
+               FROM bookings b
+               JOIN storages s ON s.id=b.storage_id
+               JOIN users u ON u.id=b.farmer_id
+               ORDER BY b.created_at DESC""",
+            fetchall=True
+        ) or []
+    else:
+        return jsonify({"error": "Insufficient permissions"}), 403
 
     return jsonify({"bookings": [_serial(r) for r in rows]}), 200
 
@@ -344,7 +364,10 @@ def approve_booking():
         return jsonify({"error": "Insufficient permissions"}), 403
 
     data = request.get_json(silent=True) or {}
-    bid  = data.get("booking_id")
+    try:
+        bid = int(data.get("booking_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid booking_id is required"}), 400
     b = query(
         """SELECT b.*, s.available_capacity_kg, s.operator_id
            FROM bookings b JOIN storages s ON s.id=b.storage_id
@@ -385,7 +408,10 @@ def reject_booking():
         return jsonify({"error": "Insufficient permissions"}), 403
 
     data = request.get_json(silent=True) or {}
-    bid  = data.get("booking_id")
+    try:
+        bid = int(data.get("booking_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid booking_id is required"}), 400
     b = query(
         """SELECT b.*, s.operator_id FROM bookings b JOIN storages s ON s.id=b.storage_id
            WHERE b.id=%s FOR UPDATE OF b, s""", (bid,), fetchone=True

@@ -8,9 +8,15 @@ New in v10:
   - Auto daily sync via APScheduler at 07:00 IST
   - All v9 modules retained unchanged
 """
-import os, logging
+import os, logging, uuid
 from dotenv import load_dotenv
-load_dotenv()
+
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_ENV_PATH = os.path.join(_BASE_DIR, ".env")
+if os.path.exists(_ENV_PATH):
+    load_dotenv(_ENV_PATH)
+else:
+    load_dotenv()
 
 logging.basicConfig(
     level=logging.INFO,
@@ -81,15 +87,32 @@ def _start_scheduler(app):
 
 def create_app(cfg=Config) -> Flask:
     app = Flask(__name__)
-    app.config["JWT_SECRET_KEY"]           = cfg.JWT_SECRET_KEY
+    app.config["JWT_SECRET_KEY"]           = os.getenv("JWT_SECRET_KEY") or cfg.JWT_SECRET_KEY
     app.config["JWT_ACCESS_TOKEN_EXPIRES"] = cfg.JWT_ACCESS_TOKEN_EXPIRES
 
-    JWTManager(app)
+    jwt = JWTManager(app)
 
+    @jwt.expired_token_loader
+    def expired_token_callback(jwt_header, jwt_payload):
+        return jsonify({"error": "Session expired. Please sign in again."}), 401
+
+    @jwt.invalid_token_loader
+    def invalid_token_callback(reason):
+        return jsonify({"error": "Invalid authentication token."}), 401
+
+    @jwt.unauthorized_loader
+    def missing_token_callback(reason):
+        return jsonify({"error": "Authentication required."}), 401
+
+    @jwt.revoked_token_loader
+    def revoked_token_callback(jwt_header, jwt_payload):
+        return jsonify({"error": "Token has been revoked."}), 401
+
+    cors_raw = os.getenv("CORS_ORIGINS") or cfg.CORS_ORIGINS
     cors_origins = (
-        cfg.CORS_ORIGINS.split(",")
-        if isinstance(cfg.CORS_ORIGINS, str)
-        else cfg.CORS_ORIGINS
+        cors_raw.split(",")
+        if isinstance(cors_raw, str)
+        else cors_raw
     )
     origins = [origin.strip() for origin in cors_origins if origin.strip()]
     CORS(app, resources={r"/api/*": {"origins": origins}}, supports_credentials=True)
@@ -135,7 +158,26 @@ def create_app(cfg=Config) -> Flask:
     def not_found(e):  return jsonify({"error": "Not found"}), 404
 
     @app.errorhandler(500)
-    def server_err(e): return jsonify({"error": "Internal server error"}), 500
+    def server_err(e):
+        req_id = uuid.uuid4().hex[:8]
+        logging.getLogger(__name__).exception("[Req %s] Unhandled server error", req_id)
+        return jsonify({"error": "Internal server error", "request_id": req_id}), 500
+
+    @app.after_request
+    def _localize_api_json(response):
+        try:
+            if response.is_json:
+                from flask import request as flask_request
+                from utils.i18n import get_request_language, localize_json_payload
+                lang = get_request_language(flask_request)
+                if lang != "en":
+                    data = response.get_json(silent=True)
+                    if isinstance(data, dict) and ("error" in data or "message" in data):
+                        localized = localize_json_payload(data, lang)
+                        response.set_data(app.json.dumps(localized))
+        except Exception:
+            pass
+        return response
 
     return app
 

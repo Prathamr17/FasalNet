@@ -6,7 +6,8 @@ from typing import Dict, Any, List, Optional, Tuple
 import requests
 from dotenv import load_dotenv
 
-load_dotenv()
+_env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+load_dotenv(_env_path if os.path.exists(_env_path) else None)
 logger = logging.getLogger("fasalnet.grok_service")
 
 XAI_API_ENDPOINT = "https://api.x.ai/v1/chat/completions"

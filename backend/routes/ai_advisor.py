@@ -18,6 +18,7 @@ from services.ai_recommendation_service import (
 from services.gemini_service import test_gemini_connection
 from services.grok_service import test_grok_connection
 from rag.vector_store import get_vector_store
+from utils.i18n import get_request_language
 
 logger = logging.getLogger("fasalnet.routes.ai_advisor")
 ai_bp = Blueprint("ai_advisor", __name__, url_prefix="/api/ai")
@@ -57,7 +58,7 @@ def market_advice():
             lat = data.get("lat") or data.get("latitude")
             lon = data.get("lon") or data.get("longitude")
             user_query = data.get("query") or data.get("user_query")
-            language = data.get("language") or data.get("lang") or "en"
+            language = get_request_language(request, data)
         else:
             city = request.args.get("city") or request.args.get("market") or "Sangli"
             commodity = request.args.get("commodity") or "Onion"
@@ -65,7 +66,7 @@ def market_advice():
             lat = request.args.get("lat", type=float)
             lon = request.args.get("lon", type=float)
             user_query = request.args.get("query")
-            language = request.args.get("language") or request.args.get("lang") or "en"
+            language = get_request_language(request)
 
         # Validate horizon
         days = 14 if int(days) == 14 else 7
@@ -130,7 +131,7 @@ def ai_chat():
         lon = data.get("lon") or data.get("longitude")
         conversation_id = data.get("conversation_id")
         chat_history = data.get("chat_history") or []
-        language = data.get("language") or data.get("lang") or "en"
+        language = get_request_language(request, data)
 
         days = 14 if int(days) == 14 else 7
 

@@ -12,7 +12,8 @@ from utils.db import query
 from models.otp_model import OTPModel
 from services.email_service import get_email_service
 
-load_dotenv()
+_env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+load_dotenv(_env_path if os.path.exists(_env_path) else None)
 logger = logging.getLogger(__name__)
 
 OTP_LENGTH             = int(os.getenv("OTP_LENGTH",              "6"))

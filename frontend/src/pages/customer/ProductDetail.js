@@ -1,6 +1,8 @@
 // pages/customer/ProductDetail.js — Product detail + order placement
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { getDateLocale } from "../../i18n";
 
 const DEMO = {
   id:1, name:"Fresh Tomatoes", farmer:"Ramesh Jadhav", district:"Kolhapur",
@@ -11,11 +13,12 @@ const DEMO = {
 };
 
 export default function ProductDetail() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [qty, setQty] = useState(10);
   const [ordered, setOrdered] = useState(false);
 
-  const total = (qty * DEMO.price_per_kg).toLocaleString("en-IN");
+  const total = (qty * DEMO.price_per_kg).toLocaleString(getDateLocale());
 
   const placeOrder = () => {
     setOrdered(true);
@@ -28,7 +31,7 @@ export default function ProductDetail() {
         style={{ fontFamily:"var(--font-body)", fontSize:"13px", color:"var(--color-muted)",
           background:"none", border:"none", cursor:"pointer", marginBottom:"1.5rem",
           display:"flex", alignItems:"center", gap:"6px" }}>
-        ← Back to Marketplace
+        {t("customer.back_marketplace")}
       </button>
 
       {ordered ? (
@@ -36,8 +39,8 @@ export default function ProductDetail() {
           background:"var(--color-card)", border:"1px solid var(--color-border)", borderRadius:"20px" }}>
           <div style={{ fontSize:"4rem", marginBottom:"1rem" }}>🎉</div>
           <div style={{ fontFamily:"var(--font-display)", fontWeight:800, fontSize:"1.5rem",
-            color:"var(--color-safe)", marginBottom:"8px" }}>Order Placed!</div>
-          <div style={{ fontSize:"13px", color:"var(--color-muted)" }}>Redirecting to your orders…</div>
+            color:"var(--color-safe)", marginBottom:"8px" }}>{t("customer.order_placed_title")}</div>
+          <div style={{ fontSize:"13px", color:"var(--color-muted)" }}>{t("customer.redirecting_orders")}</div>
         </div>
       ) : (
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"1.5rem" }}
@@ -52,16 +55,16 @@ export default function ProductDetail() {
             </div>
             <div style={{ padding:"1.25rem" }}>
               <h1 style={{ fontFamily:"var(--font-display)", fontWeight:800, fontSize:"1.4rem",
-                color:"var(--color-text)", marginBottom:"6px" }}>{DEMO.name}</h1>
+                color:"var(--color-text)", marginBottom:"6px" }}>{t("customer.demo_tomato_name")}</h1>
               <p style={{ fontSize:"13px", color:"var(--color-muted)", marginBottom:"16px",
-                lineHeight:"1.6" }}>{DEMO.description}</p>
+                lineHeight:"1.6" }}>{t("customer.demo_tomato_desc")}</p>
               {[
-                ["Farmer",       `🌾 ${DEMO.farmer}`],
-                ["District",     DEMO.district],
-                ["Cold Storage", `🏭 ${DEMO.cold_storage}`],
-                ["Temperature",  DEMO.temp],
-                ["Harvest Age",  `${DEMO.harvest_age_days} days ago`],
-                ["Available",    `${DEMO.quantity_kg} kg`],
+                [t("auth.farmer"),              `🌾 ${DEMO.farmer}`],
+                [t("auth.district"),            DEMO.district],
+                [t("nav.cold_storage"),        `🏭 ${DEMO.cold_storage}`],
+                [t("booking.temperature"),     DEMO.temp],
+                [t("farmer.harvest_age_days"), t("customer.harvest_age_days_ago", { days: DEMO.harvest_age_days })],
+                [t("map.available"),           `${DEMO.quantity_kg} kg`],
               ].map(([k,v]) => (
                 <div key={k} style={{ display:"flex", justifyContent:"space-between",
                   padding:"7px 0", borderBottom:"1px solid var(--color-border)", fontSize:"13px" }}>
@@ -70,7 +73,7 @@ export default function ProductDetail() {
                 </div>
               ))}
               <div style={{ display:"flex", gap:"6px", marginTop:"12px", flexWrap:"wrap" }}>
-                {DEMO.certifications.map(c => (
+                {[t("customer.cert_natural"), t("customer.cert_cold_chain")].map(c => (
                   <span key={c} style={{ background:"rgba(74,222,128,.12)", color:"var(--color-safe)",
                     border:"1px solid rgba(74,222,128,.25)", borderRadius:"20px",
                     fontSize:"10px", fontWeight:700, padding:"3px 10px" }}>{c}</span>
@@ -84,7 +87,7 @@ export default function ProductDetail() {
             <div style={{ background:"var(--color-card)", border:"1px solid var(--color-border)",
               borderRadius:"16px", padding:"1.25rem" }}>
               <div style={{ fontFamily:"var(--font-display)", fontWeight:700, fontSize:"1.1rem",
-                color:"var(--color-text)", marginBottom:"16px" }}>Place Order</div>
+                color:"var(--color-text)", marginBottom:"16px" }}>{t("customer.place_order_title")}</div>
 
               <div style={{ fontFamily:"var(--font-mono)", fontWeight:800, fontSize:"2rem",
                 color:"var(--color-primary)", marginBottom:"4px" }}>
@@ -93,7 +96,7 @@ export default function ProductDetail() {
 
               <div style={{ marginBottom:"16px" }}>
                 <div style={{ fontSize:"11px", color:"var(--color-muted)", textTransform:"uppercase",
-                  letterSpacing:"0.8px", marginBottom:"6px" }}>Quantity (kg)</div>
+                  letterSpacing:"0.8px", marginBottom:"6px" }}>{t("booking.quantity_kg")}</div>
                 <div style={{ display:"flex", alignItems:"center", gap:"10px" }}>
                   <button onClick={() => setQty(q => Math.max(1,q-5))} className="btn-press"
                     style={{ width:"36px", height:"36px", borderRadius:"8px", border:"1px solid var(--color-border)",
@@ -125,15 +128,15 @@ export default function ProductDetail() {
                   border:"none", borderRadius:"12px", padding:"13px",
                   fontFamily:"var(--font-display)", fontWeight:800, fontSize:"14px",
                   cursor:"pointer", transition:"all .2s" }}>
-                Place Order →
+                {t("customer.place_order_title")} →
               </button>
             </div>
 
             <div style={{ background:"var(--color-card)", border:"1px solid var(--color-border)",
               borderRadius:"14px", padding:"14px" }}>
               <div style={{ fontSize:"12px", color:"var(--color-muted)", marginBottom:"10px",
-                textTransform:"uppercase", letterSpacing:"0.8px" }}>Delivery Info</div>
-              {["Cold chain maintained end-to-end","Delivery within 24–48 hours","Quality guaranteed or refund"].map((item,i) => (
+                textTransform:"uppercase", letterSpacing:"0.8px" }}>{t("customer.delivery_info")}</div>
+              {[t("customer.deliv_info_1"), t("customer.deliv_info_2"), t("customer.deliv_info_3")].map((item,i) => (
                 <div key={i} style={{ display:"flex", gap:"8px", fontSize:"12px", marginBottom:"6px",
                   color:"var(--color-text)" }}>
                   <span style={{ color:"var(--color-safe)" }}>✓</span>{item}

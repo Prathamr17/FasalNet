@@ -14,12 +14,13 @@ class OTPModel:
     @staticmethod
     def create(email: str, purpose: str, otp_hash: str, expires_at: datetime):
         try:
+            norm_email = email.strip().lower()
             return query(
                 """INSERT INTO otp_codes (id, email, otp_hash, purpose, expires_at,
                                           attempt_count, is_verified, created_at)
                    VALUES (%s,%s,%s,%s,%s,0,FALSE,%s)
                    RETURNING id, email, purpose, expires_at, attempt_count, is_verified, created_at""",
-                (str(uuid4()), email, otp_hash, purpose, expires_at, datetime.now(timezone.utc)),
+                (str(uuid4()), norm_email, otp_hash, purpose, expires_at, datetime.now(timezone.utc)),
                 commit=True,
             )
         except Exception as e:
@@ -29,13 +30,14 @@ class OTPModel:
     @staticmethod
     def get_latest(email: str, purpose: str):
         try:
+            norm_email = email.strip().lower()
             return query(
                 """SELECT id, email, otp_hash, purpose, expires_at,
                           attempt_count, is_verified, created_at
                    FROM otp_codes
-                   WHERE email=%s AND purpose=%s AND is_verified=FALSE
+                   WHERE LOWER(email)=LOWER(%s) AND purpose=%s AND is_verified=FALSE
                    ORDER BY created_at DESC LIMIT 1""",
-                (email, purpose),
+                (norm_email, purpose),
                 fetchone=True,
             )
         except Exception as e:

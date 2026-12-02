@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
 import { LayoutDashboard, Clock, CheckCircle2, Wallet, ShoppingCart } from "lucide-react";
 import { operatorAPI, apiError } from "../services/api";
+import { getDateLocale } from "../i18n";
 import BookingCard       from "../components/operator/BookingCard";
 import StorageUpdateForm from "../components/operator/StorageUpdateForm";
 import Reveal from "../components/ui/Reveal";
@@ -17,6 +18,7 @@ const INDIA_STATES = [
 
 // ── Capacity Donut ───────────────────────────────────────────────────────
 function CapacityDonut({ total, available, label }) {
+  const { t } = useTranslation();
   const used   = total - available;
   const pct    = total > 0 ? used / total : 0;
   const r      = 36;
@@ -39,7 +41,7 @@ function CapacityDonut({ total, available, label }) {
           <span style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"16px", color, lineHeight:1 }}>
             {Math.round(pct*100)}%
           </span>
-          <span style={{ fontSize:"9px", color:"var(--tx-s)" }}>used</span>
+          <span style={{ fontSize:"9px", color:"var(--tx-s)" }}>{t("operator.used")}</span>
         </div>
       </div>
       <span style={{ fontSize:"11px", fontWeight:600, color:"var(--tx-m)" }}>{label}</span>
@@ -49,14 +51,16 @@ function CapacityDonut({ total, available, label }) {
 
 // ── Utilization Chart ─────────────────────────────────────────────────────
 function UtilizationChart({ storages }) {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState(null);
   const [animated, setAnimated] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setAnimated(true), 100); return () => clearTimeout(t); }, []);
+  useEffect(() => { const timer = setTimeout(() => setAnimated(true), 100); return () => clearTimeout(timer); }, []);
   const base = storages.reduce((s, st) => {
     const pct = st.total_capacity_kg > 0 ? (1 - st.available_capacity_kg / st.total_capacity_kg) * 100 : 0;
     return s + pct;
   }, 0) / Math.max(storages.length, 1);
-  const days   = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  const translatedDays = t("booking.days_short", { returnObjects: true });
+  const days   = Array.isArray(translatedDays) && translatedDays.length === 7 ? translatedDays : ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
   const values = days.map((_, i) => Math.max(10, Math.round(base + (Math.sin(i*1.2)*12) + (Math.cos(i*0.8)*6))));
   const max    = Math.max(...values, 1);
   const todayIdx = (new Date().getDay() + 6) % 7;
@@ -65,7 +69,7 @@ function UtilizationChart({ storages }) {
     <div style={{ padding:"16px 20px" }}>
       <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
         letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"14px" }}>
-        Weekly Utilization Trend
+        {t("operator.weekly_utilization_trend")}
       </div>
       <div style={{ display:"flex", alignItems:"flex-end", gap:"4px", height:"64px", marginBottom:"6px" }}>
         {values.map((v, i) => (
@@ -95,12 +99,14 @@ function UtilizationChart({ storages }) {
 
 // ── Paid Bookings Panel ───────────────────────────────────────────────────
 function PaidBookingsPanel({ bookings }) {
+  const { t } = useTranslation();
+  const locale = getDateLocale();
   if (!bookings || bookings.length === 0) return (
     <div className="card" style={{ padding:"32px 24px", textAlign:"center" }}>
       <div style={{ fontSize:"2rem", marginBottom:"8px" }}>💰</div>
-      <div style={{ fontWeight:700, fontSize:"14px", color:"var(--tx)" }}>No payments yet</div>
+      <div style={{ fontWeight:700, fontSize:"14px", color:"var(--tx)" }}>{t("operator.no_payments_yet")}</div>
       <div style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"4px" }}>
-        Confirmed bookings that are paid will appear here.
+        {t("operator.paid_bookings_hint")}
       </div>
     </div>
   );
@@ -118,20 +124,20 @@ function PaidBookingsPanel({ bookings }) {
                 {b.farmer_name} · {b.farmer_phone}
               </div>
             </div>
-            <span className="badge badge-safe" style={{ fontSize:"12px" }}>✅ Paid</span>
+            <span className="badge badge-safe" style={{ fontSize:"12px" }}>{t("booking.paid_badge")}</span>
           </div>
           <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:"8px", marginTop:"10px" }}>
             {[
-              ["Crop",    b.crop_type],
-              ["Qty",     `${b.quantity_kg} kg`],
-              ["Amount",  `₹${parseFloat(b.total_price||0).toLocaleString("en-IN")}`],
-              ["Pickup",  b.pickup_date?.split("T")[0]||"—"],
-              ["Duration",`${b.duration_days} days`],
-              ["Paid On", new Date(b.updated_at).toLocaleDateString("en-IN")],
-            ].map(([k,v]) => (
+              [t("booking.crop"),            t(`crops.${(b.crop_type || "").toLowerCase()}`, b.crop_type)],
+              [t("operator.qty_short"),       `${b.quantity_kg} kg`],
+              [t("operator.amount_label"),    `₹${parseFloat(b.total_price||0).toLocaleString(locale)}`, true],
+              [t("booking.pickup"),          b.pickup_date ? new Date(b.pickup_date).toLocaleDateString(locale) : "—"],
+              [t("booking.duration"),        `${b.duration_days} ${t("booking.duration_days")}`],
+              [t("operator.paid_on_label"),   new Date(b.updated_at).toLocaleDateString(locale)],
+            ].map(([k,v,isAmt]) => (
               <div key={k} style={{ background:"var(--bg-m)", borderRadius:"8px", padding:"6px 10px" }}>
                 <div style={{ fontSize:"9px", color:"var(--tx-s)", textTransform:"uppercase", letterSpacing:".5px" }}>{k}</div>
-                <div style={{ fontSize:"12px", fontWeight:600, color: k==="Amount" ? "var(--safe)" : "var(--tx)", textTransform:"capitalize" }}>{v}</div>
+                <div style={{ fontSize:"12px", fontWeight:600, color: isAmt ? "var(--safe)" : "var(--tx)", textTransform:"capitalize" }}>{v}</div>
               </div>
             ))}
           </div>
@@ -143,6 +149,7 @@ function PaidBookingsPanel({ bookings }) {
 
 // ── Assign Delivery Modal ─────────────────────────────────────────────────
 function AssignDeliveryModal({ order, deliveryBoys, onClose, onAssigned }) {
+  const { t } = useTranslation();
   const [selectedBoy, setSelected] = useState("");
   const [loading, setLoad]         = useState(false);
   const [error, setError]          = useState("");
@@ -153,7 +160,7 @@ function AssignDeliveryModal({ order, deliveryBoys, onClose, onAssigned }) {
   }, []);
 
   const handleAssign = async () => {
-    if (!selectedBoy) { setError("Please select a delivery boy."); return; }
+    if (!selectedBoy) { setError(t("operator.select_delivery_boy")); return; }
     setLoad(true); setError("");
     try {
       await operatorAPI.assignDelivery(order.id, { delivery_boy_id: parseInt(selectedBoy) });
@@ -172,9 +179,9 @@ function AssignDeliveryModal({ order, deliveryBoys, onClose, onAssigned }) {
       <div className="card anim-pop" style={{ width:"100%", maxWidth:"420px", padding:"24px" }}>
         <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"20px" }}>
           <div>
-            <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)" }}>Assign Delivery</h3>
+            <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)" }}>{t("operator.assign_delivery")}</h3>
             <p style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"2px" }}>
-              Order #{order.id} · {order.product_name}
+              {t("operator.order_hash", { id: order.id })} · {order.product_name}
             </p>
           </div>
           <button onClick={onClose} style={{ background:"var(--bg-m)", border:"none", borderRadius:"7px",
@@ -182,7 +189,7 @@ function AssignDeliveryModal({ order, deliveryBoys, onClose, onAssigned }) {
         </div>
         {deliveryBoys.length === 0 ? (
           <div style={{ textAlign:"center", padding:"20px", color:"var(--tx-m)", fontSize:"13px" }}>
-            No delivery boys registered. Ask them to sign up with the <strong>delivery_boy</strong> role.
+            {t("operator.no_delivery_boys")}
           </div>
         ) : (
           <div style={{ display:"flex", flexDirection:"column", gap:"8px", marginBottom:"16px" }}>
@@ -209,10 +216,10 @@ function AssignDeliveryModal({ order, deliveryBoys, onClose, onAssigned }) {
         {error && <div style={{ background:"var(--danger-bg)", borderRadius:"8px", padding:"10px",
           fontSize:"12px", color:"var(--danger)", marginBottom:"12px" }}>{error}</div>}
         <div style={{ display:"flex", gap:"10px" }}>
-          <button className="btn btn-ghost" onClick={onClose} style={{ flex:1 }}>Cancel</button>
+          <button className="btn btn-ghost" onClick={onClose} style={{ flex:1 }}>{t("common.cancel")}</button>
           <button className="btn btn-primary" onClick={handleAssign} disabled={loading || !selectedBoy}
             style={{ flex:2 }}>
-            {loading ? "Assigning…" : "Assign Delivery →"}
+            {loading ? t("operator.assigning") : t("operator.assign_delivery_arrow")}
           </button>
         </div>
       </div>
@@ -222,11 +229,13 @@ function AssignDeliveryModal({ order, deliveryBoys, onClose, onAssigned }) {
 
 // ── Customer Orders Panel ─────────────────────────────────────────────────
 function CustomerOrdersPanel({ orders, onAssign }) {
+  const { t } = useTranslation();
+  const locale = getDateLocale();
   const statusColor = { pending:"badge-warn", confirmed:"badge-info", delivered:"badge-safe", cancelled:"badge-danger" };
   if (!orders || orders.length === 0) return (
     <div className="card" style={{ padding:"32px", textAlign:"center" }}>
       <div style={{ fontSize:"2rem", marginBottom:"8px" }}>🛒</div>
-      <div style={{ fontWeight:700, fontSize:"14px", color:"var(--tx)" }}>No customer orders</div>
+      <div style={{ fontWeight:700, fontSize:"14px", color:"var(--tx)" }}>{t("operator.no_customer_orders")}</div>
     </div>
   );
   return (
@@ -244,17 +253,17 @@ function CustomerOrdersPanel({ orders, onAssign }) {
               </div>
             </div>
             <span className={`badge ${statusColor[o.status] || "badge-neutral"}`}
-              style={{ textTransform:"capitalize" }}>{o.status}</span>
+              style={{ textTransform:"capitalize" }}>{t(`orders.status_${o.status}`, o.status)}</span>
           </div>
           <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
             <div style={{ fontSize:"12px", color:"var(--tx-m)" }}>
-              {o.quantity_kg} kg · ₹{parseFloat(o.total_amount||0).toLocaleString("en-IN")}
-              {o.delivery_date && ` · ${o.delivery_date?.split("T")[0]}`}
+              {o.quantity_kg} kg · ₹{parseFloat(o.total_amount||0).toLocaleString(locale)}
+              {o.delivery_date && ` · ${new Date(o.delivery_date).toLocaleDateString(locale)}`}
             </div>
             {o.status === "confirmed" && (
               <button className="btn btn-ghost" onClick={() => onAssign(o)}
                 style={{ fontSize:"11px", padding:"4px 12px" }}>
-                🚴 Assign Delivery
+                🚴 {t("operator.assign_delivery")}
               </button>
             )}
           </div>
@@ -266,6 +275,8 @@ function CustomerOrdersPanel({ orders, onAssign }) {
 
 // ── Booked Farmers per Storage ────────────────────────────────────────────
 function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
+  const { t } = useTranslation();
+  const locale = getDateLocale();
   const [selectedStorage, setSelectedStorage] = useState(null);
 
   // Group all bookings by storage_id
@@ -281,9 +292,9 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
   if (displayStorages.length === 0) return (
     <div className="card" style={{ padding:"40px", textAlign:"center" }}>
       <div style={{ fontSize:"2.5rem", marginBottom:"10px" }}>🏭</div>
-      <div style={{ fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>No storages found</div>
+      <div style={{ fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>{t("operator.no_storages_found")}</div>
       <div style={{ fontSize:"13px", color:"var(--tx-m)", marginTop:"4px" }}>
-        Your cold storages will appear here after setup.
+        {t("operator.storages_after_setup")}
       </div>
     </div>
   );
@@ -308,7 +319,7 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
       <div style={{ display:"flex", flexDirection:"column", gap:"8px" }}>
         <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
           letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"4px" }}>
-          Your Storages
+          {t("operator.your_storages")}
         </div>
         {displayStorages.map(s => {
           const bks   = bookingsByStorage[s.id] || [];
@@ -331,11 +342,11 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                 <span style={{ fontSize:"11px", background:"var(--bg-d)", borderRadius:"6px",
                   padding:"2px 8px", color:"var(--tx-m)" }}>
-                  {bks.length} booking{bks.length !== 1 ? "s" : ""}
+                  {bks.length === 1 ? t("operator.booking_count_one") : t("operator.booking_count_many", { count: bks.length })}
                 </span>
                 <span style={{ fontSize:"11px", fontWeight:700,
                   color: pct > 80 ? "var(--danger)" : pct > 50 ? "var(--warn)" : "var(--safe)" }}>
-                  {pct}% full
+                  {t("operator.pct_full", { pct })}
                 </span>
               </div>
             </div>
@@ -359,9 +370,9 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
               </div>
               <div style={{ display:"flex", gap:"10px" }}>
                 {[
-                  { label:"Capacity", val:`${(activeStorage.total_capacity_kg/1000).toFixed(0)} MT`,   color:"var(--tx)" },
-                  { label:"Available", val:`${(activeStorage.available_capacity_kg/1000).toFixed(0)} MT`, color:"var(--safe)" },
-                  { label:"Bookings",  val: activeFarmers.length,                                        color:"var(--cp)" },
+                  { label: t("operator.capacity_label"),  val:`${(activeStorage.total_capacity_kg/1000).toFixed(0)} MT`,     color:"var(--tx)" },
+                  { label: t("operator.available_label"), val:`${(activeStorage.available_capacity_kg/1000).toFixed(0)} MT`, color:"var(--safe)" },
+                  { label: t("operator.bookings_label"),  val: activeFarmers.length,                                          color:"var(--cp)" },
                 ].map(chip => (
                   <div key={chip.label} style={{ textAlign:"center", background:"var(--bg-m)",
                     borderRadius:"10px", padding:"6px 12px", minWidth:"60px" }}>
@@ -375,9 +386,9 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
             {activeFarmers.length === 0 ? (
               <div className="card" style={{ padding:"40px", textAlign:"center" }}>
                 <div style={{ fontSize:"2.5rem", marginBottom:"10px" }}>👨‍🌾</div>
-                <div style={{ fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>No bookings yet</div>
+                <div style={{ fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>{t("operator.no_bookings_yet")}</div>
                 <div style={{ fontSize:"13px", color:"var(--tx-m)", marginTop:"4px" }}>
-                  Farmers who book this storage will appear here.
+                  {t("operator.farmers_book_hint")}
                 </div>
               </div>
             ) : (
@@ -400,17 +411,17 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
                           📞 {bk.farmer_phone} · #{bk.id}
                         </div>
                         <div style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"2px" }}>
-                          {bk.crop_type} · {bk.quantity_kg} kg · {bk.pickup_date?.split("T")[0] || "—"}
+                          {t(`crops.${(bk.crop_type || "").toLowerCase()}`, bk.crop_type)} · {bk.quantity_kg} kg · {bk.pickup_date ? new Date(bk.pickup_date).toLocaleDateString(locale) : "—"}
                         </div>
                       </div>
                       <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:"6px", flexShrink:0 }}>
                         <span style={{ fontSize:"11px", fontWeight:700, padding:"3px 10px",
                           borderRadius:"99px", background: `${statusColor[bk.status]}18`,
                           color: statusColor[bk.status], textTransform:"capitalize" }}>
-                          {bk.status}
+                          {t(`booking.${bk.status}`, bk.status)}
                         </span>
                         <span style={{ fontSize:"12px", fontWeight:600, color:"var(--tx)" }}>
-                          ₹{parseFloat(bk.total_price||0).toLocaleString("en-IN")}
+                          ₹{parseFloat(bk.total_price||0).toLocaleString(locale)}
                         </span>
                       </div>
                     </div>
@@ -427,6 +438,7 @@ function BookedFarmersPerStorage({ storages, pending, confirmed, paid }) {
 
 // ── Connected Farmers ─────────────────────────────────────────────────────
 function ConnectedFarmers() {
+  const { t } = useTranslation();
   const [farmers, setFarmers] = useState([]);
   const [loading, setLoad]    = useState(true);
   const [search,  setSearch]  = useState("");
@@ -449,9 +461,9 @@ function ConnectedFarmers() {
     <div>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:"12px", marginBottom:"20px" }}>
         {[
-          { icon:"👨‍🌾", label:"Connected Farmers", val:farmers.length },
-          { icon:"📦", label:"Total Kg Stored",    val:`${(totalKg/1000).toFixed(1)} MT` },
-          { icon:"✅", label:"Active Bookings",    val:farmers.reduce((s,f)=>s+parseInt(f.total_bookings||0),0) },
+          { icon:"👨‍🌾", label: t("operator.connected_farmers"), val:farmers.length },
+          { icon:"📦", label: t("operator.total_kg_stored"),   val:`${(totalKg/1000).toFixed(1)} MT` },
+          { icon:"✅", label: t("operator.active_bookings"),   val:farmers.reduce((s,f)=>s+parseInt(f.total_bookings||0),0) },
         ].map(s => (
           <div key={s.label} className="card" style={{ padding:"14px 16px", textAlign:"center" }}>
             <div style={{ fontSize:"1.3rem", marginBottom:"4px" }}>{s.icon}</div>
@@ -461,7 +473,7 @@ function ConnectedFarmers() {
         ))}
       </div>
       <input className="inp" value={search} onChange={e => setSearch(e.target.value)}
-        placeholder="🔍 Search by name or phone…" style={{ width:"100%", marginBottom:"16px" }} />
+        placeholder={t("operator.search_farmer_ph")} style={{ width:"100%", marginBottom:"16px" }} />
       {loading ? (
         <div style={{ display:"flex", flexDirection:"column", gap:"10px" }}>
           {[1,2,3].map(i => <div key={i} className="skel" style={{ height:"80px" }} />)}
@@ -469,9 +481,9 @@ function ConnectedFarmers() {
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding:"40px", textAlign:"center" }}>
           <div style={{ fontSize:"2.5rem", marginBottom:"10px" }}>👨‍🌾</div>
-          <div style={{ fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>No farmers found</div>
+          <div style={{ fontWeight:700, fontSize:"15px", color:"var(--tx)" }}>{t("operator.no_farmers_found")}</div>
           <div style={{ fontSize:"13px", color:"var(--tx-m)", marginTop:"4px" }}>
-            Farmers who have confirmed/paid bookings will appear here.
+            {t("operator.confirmed_farmers_hint")}
           </div>
         </div>
       ) : (
@@ -495,8 +507,8 @@ function ConnectedFarmers() {
               </div>
               <div style={{ display:"flex", gap:"8px", flexShrink:0 }}>
                 {[
-                  { label:"Bookings", val:f.total_bookings, color:"var(--cp)" },
-                  { label:"MT stored", val:(parseFloat(f.total_kg_stored||0)/1000).toFixed(1), color:"var(--safe)" },
+                  { label: t("operator.bookings_label"), val:f.total_bookings, color:"var(--cp)" },
+                  { label: t("operator.mt_stored"),      val:(parseFloat(f.total_kg_stored||0)/1000).toFixed(1), color:"var(--safe)" },
                 ].map(chip => (
                   <div key={chip.label} style={{ textAlign:"center", background:"var(--bg-m)",
                     borderRadius:"8px", padding:"5px 10px", minWidth:"55px" }}>
@@ -640,10 +652,10 @@ export default function OperatorPage() {
           {/* Stats row */}
           <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:"10px", marginBottom:"20px" }}>
             {[
-              { icon:"⏳", label:"Pending",   val:pending.length,   color:"var(--warn)" },
-              { icon:"✅", label:"Confirmed", val:confirmed.length, color:"var(--info)" },
-              { icon:"💰", label:"Paid",      val:paid.length,      color:"var(--safe)" },
-              { icon:"📦", label:"Revenue",   val:`₹${(stats.paid_revenue||0).toLocaleString("en-IN")}`, color:"var(--safe)" },
+              { icon:"⏳", label: t("booking.pending"),          val:pending.length,   color:"var(--warn)" },
+              { icon:"✅", label: t("booking.confirmed"),        val:confirmed.length, color:"var(--info)" },
+              { icon:"💰", label: t("booking.paid"),             val:paid.length,      color:"var(--safe)" },
+              { icon:"📦", label: t("operator.revenue_label"),   val:`₹${(stats.paid_revenue||0).toLocaleString(getDateLocale())}`, color:"var(--safe)" },
             ].map(s => (
               <div key={s.label} className="card anim-fadeup" style={{ padding:"14px 16px", textAlign:"center" }}>
                 <div style={{ fontSize:"1.2rem", marginBottom:"2px" }}>{s.icon}</div>
@@ -659,7 +671,7 @@ export default function OperatorPage() {
             <div style={{ padding:"20px 24px", borderRight:"1px solid var(--bd)" }}>
               <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
                 letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"16px" }}>
-                Storage Capacity Overview
+                {t("operator.storage_capacity_overview")}
               </div>
               <div style={{ display:"flex", gap:"24px", justifyContent:"space-around" }}>
                 {storages.slice(0,3).map(s => (
@@ -673,12 +685,12 @@ export default function OperatorPage() {
               <div style={{ marginTop:"16px", display:"flex", gap:"20px", justifyContent:"center" }}>
                 <div style={{ textAlign:"center" }}>
                   <div style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"20px", color:"var(--tx)" }}>{totalMT} MT</div>
-                  <div style={{ fontSize:"10px", color:"var(--tx-s)" }}>Total</div>
+                  <div style={{ fontSize:"10px", color:"var(--tx-s)" }}>{t("operator.total_label")}</div>
                 </div>
                 <div style={{ width:"1px", background:"var(--bd)" }}/>
                 <div style={{ textAlign:"center" }}>
                   <div style={{ fontFamily:"var(--fm)", fontWeight:700, fontSize:"20px", color:"var(--safe)" }}>{availMT} MT</div>
-                  <div style={{ fontSize:"10px", color:"var(--tx-s)" }}>Available</div>
+                  <div style={{ fontSize:"10px", color:"var(--tx-s)" }}>{t("operator.available_label")}</div>
                 </div>
               </div>
             </div>
@@ -688,8 +700,8 @@ export default function OperatorPage() {
           {/* Pending bookings preview */}
           <div style={{ marginBottom:"20px" }}>
             <div style={{ fontSize:"13px", fontWeight:700, color:"var(--tx)", marginBottom:"12px" }}>
-              Recent Pending Bookings
-              {pending.length > 0 && <span style={{ fontSize:"12px", color:"var(--tx-m)" }}> · {pending.length} need action</span>}
+              {t("operator.recent_pending_bookings")}
+              {pending.length > 0 && <span style={{ fontSize:"12px", color:"var(--tx-m)" }}> · {t("operator.need_action", { count: pending.length })}</span>}
             </div>
             {loading ? (
               <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
@@ -698,7 +710,7 @@ export default function OperatorPage() {
             ) : pending.length === 0 ? (
               <div className="card" style={{ padding:"32px", textAlign:"center" }}>
                 <div style={{ fontSize:"2.5rem", marginBottom:"8px" }}>✅</div>
-                <div style={{ fontWeight:700, color:"var(--tx)" }}>All caught up!</div>
+                <div style={{ fontWeight:700, color:"var(--tx)" }}>{t("operator.all_caught_up")}</div>
               </div>
             ) : (
               <div style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
@@ -706,7 +718,7 @@ export default function OperatorPage() {
                 {pending.length > 3 && (
                   <button className="btn btn-ghost" onClick={() => setTab("pending")}
                     style={{ alignSelf:"flex-start", fontSize:"12px" }}>
-                    View all {pending.length} pending →
+                    {t("operator.view_all_pending", { count: pending.length })}
                   </button>
                 )}
               </div>
@@ -718,13 +730,13 @@ export default function OperatorPage() {
             <div>
               <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
                 marginBottom:"12px", flexWrap:"wrap", gap:"8px" }}>
-                <div style={{ fontSize:"13px", fontWeight:700, color:"var(--tx)" }}>My Storages</div>
+                <div style={{ fontSize:"13px", fontWeight:700, color:"var(--tx)" }}>{t("operator.my_storages")}</div>
                 <div style={{ display:"flex", gap:"8px" }}>
                   <input className="inp" value={cityFilter} onChange={e => setCity(e.target.value)}
-                    placeholder="Filter by city…" style={{ padding:"5px 10px", fontSize:"12px", width:"130px" }} />
+                    placeholder={t("farmer.filter_city")} style={{ padding:"5px 10px", fontSize:"12px", width:"130px" }} />
                   <select className="inp" value={stateFilter} onChange={e => setState(e.target.value)}
                     style={{ padding:"5px 10px", fontSize:"12px" }}>
-                    <option value="">All States</option>
+                    <option value="">{t("farmer.all_states")}</option>
                     {INDIA_STATES.map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                   {(cityFilter || stateFilter) && (
@@ -747,9 +759,9 @@ export default function OperatorPage() {
           {pending.length === 0 ? (
             <div className="card" style={{ padding:"40px", textAlign:"center" }}>
               <div style={{ fontSize:"2.5rem", marginBottom:"8px" }}>✅</div>
-              <div style={{ fontWeight:700 }}>No pending bookings</div>
+              <div style={{ fontWeight:700 }}>{t("operator.no_pending_bookings")}</div>
             </div>
-          ) : pending.map(bk => <BookingCard key={bk.id} booking={bk} onUpdate={() => { load(); addToast("Booking updated."); }} />)}
+          ) : pending.map(bk => <BookingCard key={bk.id} booking={bk} onUpdate={() => { load(); addToast(t("operator.booking_updated_toast")); }} />)}
         </div>
       )}
 
@@ -759,12 +771,12 @@ export default function OperatorPage() {
           <div style={{ background:"rgba(59,130,246,.08)", border:"1px solid rgba(59,130,246,.2)",
             borderRadius:"10px", padding:"10px 14px", fontSize:"12px", color:"#2B4570",
             marginBottom:"16px" }}>
-            ℹ️ These bookings are confirmed and awaiting payment from the farmer.
+            {t("operator.confirmed_awaiting_payment_info")}
           </div>
           {confirmed.length === 0 ? (
             <div className="card" style={{ padding:"40px", textAlign:"center" }}>
               <div style={{ fontSize:"2rem", marginBottom:"8px" }}>✅</div>
-              <div style={{ fontWeight:700 }}>No confirmed bookings awaiting payment</div>
+              <div style={{ fontWeight:700 }}>{t("operator.no_confirmed_awaiting")}</div>
             </div>
           ) : (
             <div style={{ display:"flex", flexDirection:"column", gap:"10px" }}>
@@ -778,10 +790,10 @@ export default function OperatorPage() {
                       </div>
                       <div style={{ fontSize:"12px", color:"var(--tx-m)" }}>{b.farmer_name} · {b.farmer_phone}</div>
                     </div>
-                    <span className="badge badge-info">Awaiting Payment</span>
+                    <span className="badge badge-info">{t("operator.awaiting_payment_badge")}</span>
                   </div>
                   <div style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"8px" }}>
-                    {b.crop_type} · {b.quantity_kg} kg · ₹{parseFloat(b.total_price||0).toLocaleString("en-IN")} · {b.pickup_date?.split("T")[0]}
+                    {t(`crops.${(b.crop_type || "").toLowerCase()}`, b.crop_type)} · {b.quantity_kg} kg · ₹{parseFloat(b.total_price||0).toLocaleString(getDateLocale())} · {b.pickup_date ? new Date(b.pickup_date).toLocaleDateString(getDateLocale()) : "—"}
                   </div>
                 </div>
               ))}
@@ -796,8 +808,8 @@ export default function OperatorPage() {
           <div style={{ background:"rgba(63,107,51,.08)", border:"1px solid rgba(63,107,51,.2)",
             borderRadius:"10px", padding:"10px 14px", fontSize:"12px", color:"var(--safe)",
             marginBottom:"16px", display:"flex", justifyContent:"space-between" }}>
-            <span>✅ Payments received from farmers</span>
-            <strong>Total: ₹{(stats.paid_revenue||0).toLocaleString("en-IN")}</strong>
+            <span>{t("operator.payments_received_from_farmers")}</span>
+            <strong>{t("operator.total_label")}: ₹{(stats.paid_revenue||0).toLocaleString(getDateLocale())}</strong>
           </div>
           <PaidBookingsPanel bookings={paid} />
         </div>
@@ -814,9 +826,9 @@ export default function OperatorPage() {
       {activeTab === "booked" && (
         <div>
           <div style={{ fontSize:"13px", fontWeight:700, color:"var(--tx)", marginBottom:"16px" }}>
-            Booked Farmers by Storage
+            {t("operator.booked_farmers_by_storage")}
             <span style={{ fontSize:"12px", fontWeight:400, color:"var(--tx-m)", marginLeft:"8px" }}>
-              · Select a storage to see which farmers have booked it
+              {t("operator.select_storage_farmers_hint")}
             </span>
           </div>
           <BookedFarmersPerStorage
@@ -837,7 +849,7 @@ export default function OperatorPage() {
           order={assignOrder}
           deliveryBoys={deliveryBoys}
           onClose={() => setAssignOrder(null)}
-          onAssigned={() => { load(); addToast("Delivery boy assigned!"); }}
+          onAssigned={() => { load(); addToast(t("operator.delivery_boy_assigned_toast")); }}
         />
       )}
 

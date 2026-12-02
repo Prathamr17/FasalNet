@@ -2,6 +2,7 @@
 FasalNet – Database Utilities
 Thread-safe PostgreSQL connection pool using psycopg2.
 """
+import os
 from threading import BoundedSemaphore, Lock
 
 import psycopg2
@@ -46,7 +47,10 @@ def get_pool() -> WaitingConnectionPool:
     if _pool is None:
         with _pool_lock:
             if _pool is None:
-                _pool = WaitingConnectionPool(minconn=1, maxconn=10, dsn=Config.DATABASE_URL)
+                dsn = os.getenv("DATABASE_URL") or os.getenv("DB_URL") or Config.DATABASE_URL
+                if not dsn:
+                    raise RuntimeError("DATABASE_URL or DB_URL is not configured.")
+                _pool = WaitingConnectionPool(minconn=1, maxconn=10, dsn=dsn)
     return _pool
 
 

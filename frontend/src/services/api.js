@@ -1,5 +1,6 @@
 // services/api.js — v10 + Market Intelligence (ARIMA data layer)
 import axios from "axios";
+import i18n, { normalizeLang } from "../i18n";
 
 const BASE = process.env.REACT_APP_API_URL || "http://localhost:5000";
 const api  = axios.create({ baseURL: BASE, headers: { "Content-Type": "application/json" } });
@@ -7,11 +8,25 @@ const api  = axios.create({ baseURL: BASE, headers: { "Content-Type": "applicati
 api.interceptors.request.use((cfg) => {
   const token = localStorage.getItem("fasalnet_token");
   if (token) cfg.headers.Authorization = `Bearer ${token}`;
+  const lang = normalizeLang(
+    i18n.resolvedLanguage || i18n.language || localStorage.getItem("fasalnet_lang") || "en"
+  );
+  cfg.headers["X-Language"] = lang;
+  cfg.headers["Accept-Language"] = lang;
   return cfg;
 });
 
-export const apiError = (err) =>
-  err?.response?.data?.error || err?.message || "An unexpected error occurred.";
+export const apiError = (err) => {
+  const backendMsg = err?.response?.data?.error || err?.response?.data?.message;
+  if (backendMsg) return backendMsg;
+  if (err?.code === "ECONNABORTED") {
+    return i18n.t("common.timeout_error", "Request timed out. Please try again.");
+  }
+  if (err?.message === "Network Error") {
+    return i18n.t("common.network_error", "Network error. Please check your connection.");
+  }
+  return err?.message || i18n.t("common.unexpected_error", "An unexpected error occurred.");
+};
 
 // ── Auth ──────────────────────────────────────────────────────────
 export const authAPI = {

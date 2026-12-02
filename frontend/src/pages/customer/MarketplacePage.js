@@ -2,25 +2,28 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { customerAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 
 const CATEGORIES = [
-  { id:"all",        emoji:"🛍️",  label:"All",          color:"#B4741E" },
-  { id:"vegetables", emoji:"🥦",  label:"Vegetables",   color:"#3F6B33" },
-  { id:"fruits",     emoji:"🍎",  label:"Fruits",       color:"#8B3A2B" },
-  { id:"leafy",      emoji:"🥬",  label:"Leafy",        color:"#3F6B33" },
-  { id:"nuts",       emoji:"🥜",  label:"Nuts",         color:"#B4741E" },
-  { id:"grains",     emoji:"🌾",  label:"Grains",       color:"#8E5B16" },
-  { id:"spices",     emoji:"🌶️", label:"Spices",        color:"#8B3A2B" },
+  { id:"all",        emoji:"🛍️",  labelKey:"customer.cat_all",        color:"#B4741E" },
+  { id:"vegetables", emoji:"🥦",  labelKey:"customer.cat_vegetables", color:"#3F6B33" },
+  { id:"fruits",     emoji:"🍎",  labelKey:"customer.cat_fruits",     color:"#8B3A2B" },
+  { id:"leafy",      emoji:"🥬",  labelKey:"customer.cat_leafy",      color:"#3F6B33" },
+  { id:"nuts",       emoji:"🥜",  labelKey:"customer.cat_nuts",       color:"#B4741E" },
+  { id:"grains",     emoji:"🌾",  labelKey:"customer.cat_grains",     color:"#8E5B16" },
+  { id:"spices",     emoji:"🌶️", labelKey:"customer.cat_spices",     color:"#8B3A2B" },
 ];
 
 const RISK_CFG = {
-  SAFE:     { color:"#3F6B33", bg:"#DCE8D2", label:"Fresh",    icon:"✓" },
-  RISKY:    { color:"#B4741E", bg:"#F1E4C6", label:"Act Soon", icon:"⚡" },
-  CRITICAL: { color:"#8B3A2B", bg:"#F0DCD4", label:"Urgent",   icon:"⚠" },
+  SAFE:     { color:"#3F6B33", bg:"#DCE8D2", labelKey:"customer.risk_fresh",    icon:"✓" },
+  RISKY:    { color:"#B4741E", bg:"#F1E4C6", labelKey:"customer.risk_act_soon", icon:"⚡" },
+  CRITICAL: { color:"#8B3A2B", bg:"#F0DCD4", labelKey:"customer.risk_urgent",   icon:"⚠" },
 };
 
 // ── Order Modal ───────────────────────────────────────────────────────────
 function OrderModal({ product, onClose }) {
+  const { t, i18n } = useTranslation();
+  const dateLocale = getDateLocale(i18n.language);
   const [qty,     setQty]    = useState(5);
   const [address, setAddr]   = useState("");
   const [method,  setMethod] = useState("upi");
@@ -29,7 +32,7 @@ function OrderModal({ product, onClose }) {
   const [loading, setLoad]   = useState(false);
   const [error,   setError]  = useState("");
 
-  const total = (qty * product.price_per_kg).toLocaleString("en-IN");
+  const total = (qty * product.price_per_kg).toLocaleString(dateLocale);
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -37,7 +40,7 @@ function OrderModal({ product, onClose }) {
   }, []);
 
   const handlePay = async () => {
-    if (!address.trim()) { setError("Please enter a delivery address."); return; }
+    if (!address.trim()) { setError(t("customer.enter_address_err", "Please enter a delivery address.")); return; }
     setLoad(true); setError("");
     try {
       const deliveryDate = new Date(Date.now() + 3*24*60*60*1000).toISOString().split("T")[0];
@@ -78,10 +81,10 @@ function OrderModal({ product, onClose }) {
           <div style={{ textAlign:"center", padding:"20px 0" }}>
             <div style={{ fontSize:"48px", marginBottom:"14px" }}>✅</div>
             <div style={{ fontSize:"18px", fontWeight:800, color:"var(--safe)", marginBottom:"6px" }}>
-              Order Placed!
+              {t("customer.order_placed_title", "Order Placed!")}
             </div>
             <div style={{ fontSize:"13px", color:"var(--tx-m)" }}>
-              Your order from {product.farmer} is confirmed.
+              {t("customer.order_confirmed_by", { farmer: product.farmer, defaultValue: `Your order from ${product.farmer} is confirmed.` })}
             </div>
           </div>
         ) : (
@@ -92,7 +95,7 @@ function OrderModal({ product, onClose }) {
                 <div style={{ fontSize:"20px", marginBottom:"4px" }}>{product.emoji}</div>
                 <h3 style={{ fontSize:"16px", fontWeight:700, color:"var(--tx)", margin:0 }}>{product.name}</h3>
                 <div style={{ fontSize:"11px", color:"var(--tx-s)", marginTop:"2px" }}>
-                  by <strong>{product.farmer}</strong> · {product.district}
+                  {t("customer.by_farmer", { farmer: product.farmer, defaultValue: `by ${product.farmer}` })} · {product.district}
                 </div>
               </div>
               <button onClick={onClose}
@@ -102,28 +105,28 @@ function OrderModal({ product, onClose }) {
 
             {/* Quantity */}
             <div style={{ marginBottom:"12px" }}>
-              <label style={labelStyle}>Quantity (kg)</label>
+              <label style={labelStyle}>{t("booking.quantity_kg", "Quantity (kg)")}</label>
               <input className="inp" type="number" min={1} max={product.qty_available}
                 value={qty} onChange={e => setQty(Number(e.target.value))} />
               <div style={{ fontSize:"10px", color:"var(--tx-s)", marginTop:"4px" }}>
-                Max available: {product.qty_available} kg
+                {t("customer.max_available", { qty: product.qty_available, defaultValue: `Max available: ${product.qty_available} kg` })}
               </div>
             </div>
 
             {/* Address */}
             <div style={{ marginBottom:"12px" }}>
-              <label style={labelStyle}>Delivery Address</label>
+              <label style={labelStyle}>{t("customer.delivery_address", "Delivery Address")}</label>
               <textarea className="inp" rows={2} value={address}
                 onChange={e => setAddr(e.target.value)}
-                placeholder="Enter your full delivery address…"
+                placeholder={t("customer.address_placeholder", "Enter your full delivery address…")}
                 style={{ resize:"none" }} />
             </div>
 
             {/* Payment method */}
             <div style={{ marginBottom:"16px" }}>
-              <label style={labelStyle}>Payment Method</label>
+              <label style={labelStyle}>{t("customer.payment_method", "Payment Method")}</label>
               <div style={{ display:"flex", gap:"8px" }}>
-                {[["upi","UPI"],["cod","Cash on Delivery"]].map(([v,l]) => (
+                {[["upi", t("booking.pm_upi", "UPI")], ["cod", t("customer.cod_label", "Cash on Delivery")]].map(([v,l]) => (
                   <button key={v} type="button" onClick={() => setMethod(v)} style={{
                     flex:1, padding:"8px", borderRadius:"8px", fontSize:"12px", fontWeight:600,
                     border:`1.5px solid ${method===v?"var(--cp)":"var(--bd)"}`,
@@ -134,7 +137,7 @@ function OrderModal({ product, onClose }) {
                 ))}
               </div>
               {method === "upi" && (
-                <input className="inp" type="text" placeholder="your-upi@bank"
+                <input className="inp" type="text" placeholder={t("customer.upi_placeholder", "your-upi@bank")}
                   value={upiId} onChange={e => setUpiId(e.target.value)}
                   style={{ marginTop:"8px" }} />
               )}
@@ -160,12 +163,12 @@ function OrderModal({ product, onClose }) {
             )}
 
             <div style={{ display:"flex", gap:"10px" }}>
-              <button onClick={onClose} className="btn btn-ghost" style={{ flex:1 }}>Cancel</button>
+              <button onClick={onClose} className="btn btn-ghost" style={{ flex:1 }}>{t("common.cancel", "Cancel")}</button>
               <button onClick={handlePay} disabled={loading} className="btn btn-primary" style={{ flex:2 }}>
                 {loading
                   ? <><span className="aspin" style={{ width:14, height:14,
-                      border:"2px solid rgba(255,255,255,.3)", borderTopColor:"#fff" }}/> Processing…</>
-                  : "Pay & Order →"
+                      border:"2px solid rgba(255,255,255,.3)", borderTopColor:"#fff" }}/> {t("customer.processing", "Processing…")}</>
+                  : t("customer.pay_and_order", "Pay & Order →")
                 }
               </button>
             </div>
@@ -178,7 +181,8 @@ function OrderModal({ product, onClose }) {
 
 // ── Main Page ─────────────────────────────────────────────────────────────
 export default function MarketplacePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const dateLocale = getDateLocale(i18n.language);
   const [activeCat,  setCat]      = useState("all");
   const [search,     setSearch]   = useState("");
   const [sort,       setSort]     = useState("default");
@@ -194,9 +198,9 @@ export default function MarketplacePage() {
       const mappedProducts = (data.products || []).map(p => ({
         id:               p.id,
         name:             p.name,
-        farmer:           p.farmer_name || "Local Farmer",
+        farmer:           p.farmer_name || t("customer.local_farmer", "Local Farmer"),
         farmer_id:        p.farmer_id,
-        district:         p.district || "Unknown",
+        district:         p.district || t("customer.unknown_district", "Unknown"),
         price_per_kg:     parseFloat(p.price_per_kg || 0),
         qty_available:    parseFloat(p.available_kg || 0),
         category:         p.category || "vegetables",
@@ -204,7 +208,7 @@ export default function MarketplacePage() {
         emoji:            p.image_emoji || "🌾",
         harvest_age_days: p.harvest_age_days || 0,
         storage_id:       p.storage_id,
-        storage:          p.storage_name || "Storage Facility",
+        storage:          p.storage_name || t("customer.storage_facility_fallback", "Storage Facility"),
         description:      p.description || "",
         created_at:       p.created_at,
       }));
@@ -215,7 +219,7 @@ export default function MarketplacePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => { loadProducts(); }, [loadProducts, lastRefresh]);
 
@@ -253,7 +257,7 @@ export default function MarketplacePage() {
           <div>
             <div style={{ fontSize:"12px", color:"var(--cp)", fontStyle:"italic",
               marginBottom:"4px", fontWeight:500 }}>
-              Farm to doorstep · freshness guaranteed
+              {t("customer.marketplace_sub", "Farm to doorstep · freshness guaranteed")}
             </div>
             <h1 style={{ fontSize:"24px", fontWeight:800, color:"var(--tx)" }}>
               {t("customer.marketplace_title", "Shop Fresh Produce")}
@@ -263,7 +267,7 @@ export default function MarketplacePage() {
             style={{ background:"var(--bg-m)", border:"1.5px solid var(--bd)", borderRadius:"8px",
               padding:"7px 14px", fontSize:"12px", fontWeight:600, cursor:"pointer",
               color:"var(--tx-m)", display:"flex", alignItems:"center", gap:"6px" }}>
-            🔄 Refresh
+            🔄 {t("customer.refresh_btn", "Refresh")}
           </button>
         </div>
       </div>
@@ -282,7 +286,7 @@ export default function MarketplacePage() {
             color: activeCat===cat.id ? cat.color : "var(--tx-m)",
           }}>
             <span>{cat.emoji}</span>
-            {cat.label}
+            {t(cat.labelKey)}
           </button>
         ))}
       </div>
@@ -290,20 +294,20 @@ export default function MarketplacePage() {
       {/* Search + sort */}
       <div style={{ display:"flex", gap:"10px", marginBottom:"20px", flexWrap:"wrap" }}>
         <input className="inp" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="🔍 Search by product, farmer, or district…"
+          placeholder={t("customer.search_products_ph", "🔍 Search by product, farmer, or district…")}
           style={{ flex:1, minWidth:"200px" }} />
         <select className="inp" value={sort} onChange={e => setSort(e.target.value)}
           style={{ maxWidth:"170px" }}>
-          <option value="default">Default</option>
-          <option value="price_asc">Price: Low → High</option>
-          <option value="price_desc">Price: High → Low</option>
-          <option value="newest">Freshest First</option>
+          <option value="default">{t("customer.sort_default", "Default")}</option>
+          <option value="price_asc">{t("customer.sort_price_asc", "Price: Low → High")}</option>
+          <option value="price_desc">{t("customer.sort_price_desc", "Price: High → Low")}</option>
+          <option value="newest">{t("customer.sort_newest", "Freshest First")}</option>
         </select>
       </div>
 
       {/* Count */}
       <div style={{ fontSize:"12px", color:"var(--tx-m)", marginBottom:"16px" }}>
-        {loading ? "Loading…" : `${filtered.length} items available`}
+        {loading ? t("common.loading", "Loading…") : t("customer.items_available", { count: filtered.length, defaultValue: `${filtered.length} items available` })}
       </div>
 
       {/* Products grid */}
@@ -316,9 +320,9 @@ export default function MarketplacePage() {
       ) : filtered.length === 0 ? (
         <div style={{ textAlign:"center", padding:"48px", color:"var(--tx-m)" }}>
           <div style={{ fontSize:"3rem", marginBottom:"12px" }}>🔍</div>
-          <div style={{ fontSize:"15px", fontWeight:600 }}>No products found</div>
+          <div style={{ fontSize:"15px", fontWeight:600 }}>{t("customer.no_products_found", "No products found")}</div>
           <div style={{ fontSize:"13px", marginTop:"6px" }}>
-            Farmers are adding products. Check back soon!
+            {t("customer.check_back_soon", "Farmers are adding products. Check back soon!")}
           </div>
         </div>
       ) : (
@@ -348,7 +352,7 @@ export default function MarketplacePage() {
                     fontSize:"9px", fontWeight:700,
                     padding:"2px 7px", borderRadius:"99px",
                   }}>
-                    {rc.icon} {rc.label}
+                    {rc.icon} {t(rc.labelKey)}
                   </span>
                 </div>
 
@@ -356,7 +360,7 @@ export default function MarketplacePage() {
                 <div style={{ padding:"12px" }}>
                   <div style={{ fontSize:"10px", color:"var(--tx-s)", textTransform:"capitalize",
                     marginBottom:"3px" }}>
-                    {p.category}
+                    {t(`customer.cat_${p.category}`, p.category)}
                   </div>
                   <div style={{ fontWeight:700, fontSize:"13px", color:"var(--tx)",
                     marginBottom:"4px", lineHeight:1.3 }}>
@@ -385,13 +389,13 @@ export default function MarketplacePage() {
                     <div>
                       <span style={{ fontFamily:"var(--fm)", fontWeight:800,
                         fontSize:"14px", color:"var(--cp)" }}>
-                        ₹{p.price_per_kg}
+                        ₹{p.price_per_kg.toLocaleString(dateLocale)}
                       </span>
                       <span style={{ fontSize:"10px", color:"var(--tx-s)" }}>/kg</span>
                     </div>
                     <button onClick={() => setOrder(p)} className="btn btn-primary"
                       style={{ fontSize:"11px", padding:"5px 12px" }}>
-                      Order
+                      {t("customer.order_btn", "Order")}
                     </button>
                   </div>
                 </div>

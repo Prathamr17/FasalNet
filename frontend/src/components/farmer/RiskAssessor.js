@@ -1,5 +1,6 @@
 // components/farmer/RiskAssessor.js — v4: clean light UI, no duplicate output
 import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { farmerAPI } from "../../services/api";
 
 const CROPS = [
@@ -9,6 +10,7 @@ const CROPS = [
 ];
 
 export default function RiskAssessor({ onRiskResult }) {
+  const { t } = useTranslation();
   const fieldId = useId();
   const [form, setForm] = useState({
     crop_type: "tomato", harvest_age_days: 4,
@@ -45,12 +47,12 @@ export default function RiskAssessor({ onRiskResult }) {
         harvest_age_days: age,
         recommendations: [
           risk_level === "CRITICAL"
-            ? `⚠️ Urgent: book cold storage immediately for ${form.crop_type}.`
+            ? `⚠️ ${t("farmer.fallback_critical", { crop: t(`crops.${form.crop_type}`, form.crop_type) })}`
             : risk_level === "RISKY"
-            ? `Book cold storage within the next 2 days.`
-            : `Produce is safe — you have time to find the best rate.`,
-          "Compare options in the storage list.",
-          temp > 28 ? "Pre-cool before transport — high ambient temperature." : "Maintain cool transport conditions.",
+            ? t("farmer.fallback_risky")
+            : t("farmer.fallback_safe"),
+          t("farmer.fallback_compare"),
+          temp > 28 ? t("farmer.fallback_precool") : t("farmer.fallback_cool_transport"),
         ],
         quantity_kg: form.quantity_kg, crop_type: form.crop_type,
       });
@@ -77,18 +79,18 @@ export default function RiskAssessor({ onRiskResult }) {
           justifyContent:"center", fontSize:"16px", flexShrink:0
         }}>🌿</div>
         <div>
-          <h2 style={{ fontSize:"14px", fontWeight:700, color:"var(--tx)" }}>Assess Crop Risk</h2>
-          <p style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"1px" }}>Powered by ML · gets smarter over time</p>
+          <h2 style={{ fontSize:"14px", fontWeight:700, color:"var(--tx)" }}>{t("farmer.title")}</h2>
+          <p style={{ fontSize:"11px", color:"var(--tx-m)", marginTop:"1px" }}>{t("farmer.risk_panel_sub")}</p>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
         {/* Crop type */}
         <div style={fieldStyle}>
-          <label htmlFor={`${fieldId}-crop`} style={labelStyle}>Crop Type</label>
+          <label htmlFor={`${fieldId}-crop`} style={labelStyle}>{t("farmer.crop_type")}</label>
           <select id={`${fieldId}-crop`} className="inp" value={form.crop_type} onChange={e => set("crop_type", e.target.value)}>
             {CROPS.map(c => (
-              <option key={c} value={c}>{c.charAt(0).toUpperCase()+c.slice(1)}</option>
+              <option key={c} value={c}>{t(`crops.${c}`, c.charAt(0).toUpperCase()+c.slice(1))}</option>
             ))}
           </select>
         </div>
@@ -96,10 +98,10 @@ export default function RiskAssessor({ onRiskResult }) {
         {/* 2-col grid */}
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px" }}>
           {[
-            { label:"Days Since Harvest", key:"harvest_age_days",     type:"number", min:0, max:365, step:1 },
-            { label:"Quantity (kg)",       key:"quantity_kg",          type:"number", min:1               },
-            { label:"Temperature (°C)",    key:"weather_temp_celsius", type:"number", min:0, max:55        },
-            { label:"Travel Delay (hrs)",  key:"travel_delay_hours",   type:"number", min:0, max:72        },
+            { label:t("farmer.harvest_age_days"), key:"harvest_age_days",     type:"number", min:0, max:365, step:1 },
+            { label:t("farmer.quantity"),         key:"quantity_kg",          type:"number", min:1               },
+            { label:t("farmer.weather_temp"),     key:"weather_temp_celsius", type:"number", min:0, max:55        },
+            { label:t("farmer.travel_delay"),     key:"travel_delay_hours",   type:"number", min:0, max:72        },
           ].map(({ label, key, type, min, max, step }) => (
             <div key={key} style={fieldStyle}>
               <label htmlFor={`${fieldId}-${key}`} style={labelStyle}>{label}</label>
@@ -123,8 +125,8 @@ export default function RiskAssessor({ onRiskResult }) {
         <button type="submit" className="btn btn-primary" disabled={loading}
           style={{ width:"100%", padding:"11px" }}>
           {loading
-            ? <><span className="aspin" style={{ width:14, height:14, border:"2px solid rgba(255,255,255,.3)", borderTopColor:"#fff" }}/> Analysing…</>
-            : "Run Risk Assessment →"
+            ? <><span className="aspin" style={{ width:14, height:14, border:"2px solid rgba(255,255,255,.3)", borderTopColor:"#fff" }}/> {t("farmer.analysing")}</>
+            : t("farmer.run_risk_btn")
           }
         </button>
       </form>

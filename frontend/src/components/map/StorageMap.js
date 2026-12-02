@@ -1,6 +1,7 @@
 // components/map/StorageMap.js — v8: Integrated mapflow routing + storage markers
 // Uses leaflet-routing-machine (OSRM) to draw routes from farmer to selected storage
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -110,6 +111,7 @@ function AutoFit({ storages, farmerPos }) {
 
 // ── Route Info Banner ───────────────────────────────────────────────────
 function RouteInfoBanner({ info, destination, onClear }) {
+  const { t } = useTranslation();
   if (!info) return null;
   const km  = (info.totalDistance / 1000).toFixed(1);
   const min = Math.round(info.totalTime / 60);
@@ -124,12 +126,12 @@ function RouteInfoBanner({ info, destination, onClear }) {
       <div>
         <div style={{ fontWeight: 700, fontSize: "13px", color: "var(--tx)" }}>{destination}</div>
         <div style={{ fontSize: "11px", color: "var(--tx-m)" }}>
-          {km} km · ~{min < 60 ? `${min} min` : `${Math.floor(min/60)}h ${min%60}m`}
+          {km} {t("farmer.km_unit")} · ~{min < 60 ? `${min} ${t("map.min_short")}` : `${Math.floor(min/60)}${t("map.hr_short")} ${min%60}${t("map.min_short")}`}
         </div>
       </div>
       <button onClick={onClear} style={{ background: "var(--bg-m)", border: "none", borderRadius: "6px",
         padding: "4px 8px", cursor: "pointer", color: "var(--tx-m)", fontSize: "11px" }}>
-        ✕ Clear
+        ✕ {t("map.clear")}
       </button>
     </div>
   );
@@ -137,6 +139,7 @@ function RouteInfoBanner({ info, destination, onClear }) {
 
 // ── Main StorageMap ─────────────────────────────────────────────────────
 export default function StorageMap({ storages = [], farmerPos, onSelectStorage, onBookStorage }) {
+  const { t } = useTranslation();
   const [routeStart,   setRouteStart]   = useState(null);
   const [routeEnd,     setRouteEnd]     = useState(null);
   const [routeInfo,    setRouteInfo]    = useState(null);
@@ -196,7 +199,7 @@ export default function StorageMap({ storages = [], farmerPos, onSelectStorage, 
             <Marker position={farmerPos} icon={farmerIcon} zIndexOffset={1000}>
               <Popup>
                 <div style={{ padding: "8px", fontFamily: "sans-serif" }}>
-                  <strong style={{ color: "#2B4570" }}>📍 Your Location</strong>
+                  <strong style={{ color: "#2B4570" }}>📍 {t("map.your_location")}</strong>
                 </div>
               </Popup>
             </Marker>
@@ -223,21 +226,21 @@ export default function StorageMap({ storages = [], farmerPos, onSelectStorage, 
                   <div style={{ fontSize: "11px", color: "var(--tx-m)", marginBottom: "10px" }}>
                     {s.district}{s.state ? `, ${s.state}` : ""}
                     {s.distance_km && (
-                      <span style={{ marginLeft: "8px", color: "#3F6B33" }}>📍 {s.distance_km} km</span>
+                      <span style={{ marginLeft: "8px", color: "#3F6B33" }}>📍 {s.distance_km} {t("farmer.km_unit")}</span>
                     )}
                   </div>
 
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "5px",
                     fontSize: "11px", marginBottom: "10px" }}>
-                    <div><span style={{ color: "var(--tx-s)" }}>Available</span><br />
+                    <div><span style={{ color: "var(--tx-s)" }}>{t("map.available")}</span><br />
                       <strong>{(parseFloat(s.available_capacity_kg) / 1000).toFixed(1)} MT</strong></div>
-                    <div><span style={{ color: "var(--tx-s)" }}>Rate</span><br />
-                      <strong>₹{parseFloat(s.price_per_kg_per_day).toFixed(2)}/kg/d</strong></div>
-                    <div><span style={{ color: "var(--tx-s)" }}>Temp</span><br />
+                    <div><span style={{ color: "var(--tx-s)" }}>{t("map.rate")}</span><br />
+                      <strong>₹{parseFloat(s.price_per_kg_per_day).toFixed(2)}{t("map.per_kg_d")}</strong></div>
+                    <div><span style={{ color: "var(--tx-s)" }}>{t("map.temp")}</span><br />
                       <strong>{s.temp_min_celsius}–{s.temp_max_celsius}°C</strong></div>
-                    <div><span style={{ color: "var(--tx-s)" }}>Status</span><br />
+                    <div><span style={{ color: "var(--tx-s)" }}>{t("map.status")}</span><br />
                       <strong style={{ color: STATUS_COLOR[s.status] || "#3F6B33", textTransform: "capitalize" }}>
-                        {s.status}
+                        {t(`storage.${s.status}`, s.status)}
                       </strong></div>
                   </div>
 
@@ -245,13 +248,13 @@ export default function StorageMap({ storages = [], farmerPos, onSelectStorage, 
                     <button onClick={e => { e.stopPropagation(); onBookStorage?.(s); }}
                       style={{ flex: 2, background: "#3F6B33", color: "#fff", border: "none",
                         borderRadius: "7px", padding: "7px", fontSize: "11px", fontWeight: 700, cursor: "pointer" }}>
-                      Book Now →
+                      {t("map.book_now_arrow")}
                     </button>
                     {farmerPos && (
                       <button onClick={e => { e.stopPropagation(); handleGetDirections(s); }}
                         style={{ flex: 1, background: "#DCE2EC", color: "#2B4570", border: "1px solid #2B4570",
                           borderRadius: "7px", padding: "7px", fontSize: "11px", fontWeight: 600, cursor: "pointer" }}>
-                        🗺 Route
+                        🗺 {t("map.route_btn")}
                       </button>
                     )}
                   </div>

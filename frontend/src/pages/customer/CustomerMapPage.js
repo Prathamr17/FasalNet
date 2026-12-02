@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Circle } from "react-leaflet";
 import L from "leaflet";
 import { farmerAPI } from "../../services/api";
+import { getDateLocale } from "../../i18n";
 
 // Fix default icons
 delete L.Icon.Default.prototype._getIconUrl;
@@ -77,7 +78,8 @@ const DEMO_STORAGES = [
 ];
 
 export default function CustomerMapPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const dateLocale = getDateLocale(i18n.language);
   const [storages,     setStorages]    = useState([]);
   const [selected,     setSelected]    = useState(null);
   const [customerPos,  setCustomerPos] = useState([18.52, 73.856]); // Pune default
@@ -116,7 +118,7 @@ export default function CustomerMapPage() {
   const handleRoute = (s) => {
     const dist = haversine(customerPos[0],customerPos[1],parseFloat(s.lat),parseFloat(s.lon));
     const hrs  = dist / 40; // assume 40 km/h
-    setEta({ dist: dist.toFixed(1), hrs: hrs.toFixed(1), arr: new Date(Date.now()+hrs*3600000).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}) });
+    setEta({ dist: dist.toFixed(1), hrs: hrs.toFixed(1), arr: new Date(Date.now()+hrs*3600000).toLocaleTimeString(dateLocale,{hour:"2-digit",minute:"2-digit"}) });
     setDeliveryPos([parseFloat(s.lat), parseFloat(s.lon)]);
     setShowRoute(true);
     setSelected(s);
@@ -140,23 +142,23 @@ export default function CustomerMapPage() {
           {t("customer.map_title","Storage Map & Delivery Planner")}
         </h1>
         <p style={{ fontSize:"13px", color:"var(--tx-m)", marginTop:"3px" }}>
-          Find cold storages near you, view routes and estimated delivery times.
+          {t("customer.map_sub", "Find cold storages near you, view routes and estimated delivery times.")}
         </p>
       </div>
 
       {/* Filters */}
       <div style={{ display:"flex", gap:"10px", flexWrap:"wrap", marginBottom:"1rem" }}>
-        <input className="inp" placeholder="Filter by district…" value={districtFilter}
+        <input className="inp" placeholder={t("customer.filter_district_ph", "Filter by district…")} value={districtFilter}
           onChange={e=>setDistrict(e.target.value)}
           style={{ maxWidth:"200px" }} />
         <select className="inp" value={stateFilter} onChange={e=>setState(e.target.value)}
           style={{ maxWidth:"180px" }}>
-          <option value="">All States</option>
+          <option value="">{t("farmer.all_states", "All States")}</option>
           {INDIA_STATES.map(s=><option key={s}>{s}</option>)}
         </select>
         {(districtFilter||stateFilter) && (
           <button className="btn-ghost" onClick={()=>{setDistrict("");setState("");}}>
-            Clear
+            {t("map.clear", "Clear")}
           </button>
         )}
       </div>
@@ -175,8 +177,8 @@ export default function CustomerMapPage() {
               <Marker position={customerPos} icon={customerIcon}>
                 <Popup>
                   <div style={{ padding:"8px", fontFamily:"var(--fb)" }}>
-                    <strong style={{ color:"var(--cp,#B4741E)" }}>📍 Your Location</strong>
-                    <div style={{ fontSize:"11px", marginTop:"4px", color:"var(--tx-m)" }}>Tap a storage to plan route</div>
+                    <strong style={{ color:"var(--cp,#B4741E)" }}>📍 {t("map.your_location", "Your Location")}</strong>
+                    <div style={{ fontSize:"11px", marginTop:"4px", color:"var(--tx-m)" }}>{t("customer.tap_to_plan_route", "Tap a storage to plan route")}</div>
                   </div>
                 </Popup>
               </Marker>
@@ -187,8 +189,8 @@ export default function CustomerMapPage() {
                   <Marker position={deliveryPos} icon={deliveryIcon}>
                     <Popup>
                       <div style={{ padding:"8px", fontFamily:"var(--fb)" }}>
-                        <strong style={{ color:"#3F6B33" }}>🏠 Storage / Delivery Point</strong>
-                        {eta && <div style={{ fontSize:"11px", marginTop:"4px" }}>ETA: ~{eta.hrs}h · {eta.dist} km</div>}
+                        <strong style={{ color:"#3F6B33" }}>{t("customer.storage_delivery_point", "🏠 Storage / Delivery Point")}</strong>
+                        {eta && <div style={{ fontSize:"11px", marginTop:"4px" }}>{t("customer.eta_line", { hrs: eta.hrs, dist: eta.dist, defaultValue: `ETA: ~${eta.hrs}h · ${eta.dist} km` })}</div>}
                       </div>
                     </Popup>
                   </Marker>
@@ -211,17 +213,17 @@ export default function CustomerMapPage() {
                       <div style={{ fontWeight:800, fontSize:"13px", marginBottom:"4px" }}>{s.name}</div>
                       <div style={{ fontSize:"11px", color:"var(--tx-m)", marginBottom:"8px" }}>{s.district}, {s.state}</div>
                       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"6px", fontSize:"11px", marginBottom:"10px" }}>
-                        <div><span style={{color:"var(--tx-s)"}}>Available:</span><br/><strong>{(parseFloat(s.available_capacity_kg)/1000).toFixed(1)} MT</strong></div>
-                        <div><span style={{color:"var(--tx-s)"}}>Rate:</span><br/><strong>₹{parseFloat(s.price_per_kg_per_day).toFixed(2)}/kg/day</strong></div>
-                        <div><span style={{color:"var(--tx-s)"}}>Temp:</span><br/><strong>{s.temp_min_celsius}–{s.temp_max_celsius}°C</strong></div>
-                        <div><span style={{color:"var(--tx-s)"}}>Dist:</span><br/><strong>{haversine(customerPos[0],customerPos[1],parseFloat(s.lat),parseFloat(s.lon)).toFixed(1)} km</strong></div>
+                        <div><span style={{color:"var(--tx-s)"}}>{t("map.available", "Available")}:</span><br/><strong>{(parseFloat(s.available_capacity_kg)/1000).toFixed(1)} MT</strong></div>
+                        <div><span style={{color:"var(--tx-s)"}}>{t("map.rate", "Rate")}:</span><br/><strong>₹{parseFloat(s.price_per_kg_per_day).toFixed(2)}/kg/day</strong></div>
+                        <div><span style={{color:"var(--tx-s)"}}>{t("map.temp", "Temp")}:</span><br/><strong>{s.temp_min_celsius}–{s.temp_max_celsius}°C</strong></div>
+                        <div><span style={{color:"var(--tx-s)"}}>{t("farmer.distance", "Dist")}:</span><br/><strong>{haversine(customerPos[0],customerPos[1],parseFloat(s.lat),parseFloat(s.lon)).toFixed(1)} km</strong></div>
                       </div>
                       <button
                         onClick={() => handleRoute(s)}
                         style={{ width:"100%", padding:"7px", borderRadius:"8px",
                           background:"#B4741E", color:"#fff", border:"none",
                           fontWeight:700, fontSize:"12px", cursor:"pointer" }}>
-                        🗺 Show Route & ETA
+                        {t("customer.show_route_eta", "🗺 Show Route & ETA")}
                       </button>
                     </div>
                   </Popup>
@@ -232,7 +234,7 @@ export default function CustomerMapPage() {
           {loading && (
             <div style={{ height:"100%", display:"flex", alignItems:"center", justifyContent:"center", background:"var(--bg-m)", color:"var(--tx-m)" }}>
               <div className="aspin" style={{ width:28,height:28,border:"3px solid var(--bd)",borderTopColor:"var(--cp)",borderRadius:"50%",marginRight:10 }} />
-              Loading map…
+              {t("customer.loading_map", "Loading map…")}
             </div>
           )}
         </div>
@@ -244,14 +246,14 @@ export default function CustomerMapPage() {
           {eta && (
             <div className="ap" style={{ background:"var(--bg-l)", border:"1px solid var(--bd)", borderRadius:"16px", padding:"16px" }}>
               <div style={{ fontFamily:"var(--fd)", fontWeight:800, fontSize:"14px", color:"var(--cp)", marginBottom:"10px" }}>
-                🗺 Route Details
+                {t("customer.route_details", "🗺 Route Details")}
               </div>
               <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px" }}>
                 {[
-                  ["Distance",  `${eta.dist} km`],
-                  ["Est. Time", `~${eta.hrs} hrs`],
-                  ["Arrival",   eta.arr],
-                  ["Speed",     "40 km/h avg"],
+                  [t("map.distance", "Distance"),   `${eta.dist} km`],
+                  [t("customer.est_time", "Est. Time"), `~${eta.hrs} hrs`],
+                  [t("customer.arrival", "Arrival"),    eta.arr],
+                  [t("customer.speed", "Speed"),        t("customer.speed_val", "40 km/h avg")],
                 ].map(([k,v])=>(
                   <div key={k} style={{ background:"var(--bg-m)", borderRadius:"10px", padding:"8px 10px" }}>
                     <div style={{ fontSize:"9px", color:"var(--tx-s)", textTransform:"uppercase", letterSpacing:"0.8px" }}>{k}</div>
@@ -272,11 +274,11 @@ export default function CustomerMapPage() {
                 {selected.district}, {selected.state}
               </div>
               {[
-                ["Operator",    selected.operator_name],
-                ["Available",   `${(parseFloat(selected.available_capacity_kg)/1000).toFixed(1)} MT`],
-                ["Rate",        `₹${parseFloat(selected.price_per_kg_per_day).toFixed(2)}/kg/day`],
-                ["Temperature", `${selected.temp_min_celsius}–${selected.temp_max_celsius}°C`],
-                ["Status",      selected.status],
+                [t("booking.operator_note_prefix", "Operator"), selected.operator_name],
+                [t("map.available", "Available"),              `${(parseFloat(selected.available_capacity_kg)/1000).toFixed(1)} MT`],
+                [t("map.rate", "Rate"),                        `₹${parseFloat(selected.price_per_kg_per_day).toFixed(2)}/kg/day`],
+                [t("booking.temperature", "Temperature"),      `${selected.temp_min_celsius}–${selected.temp_max_celsius}°C`],
+                [t("booking.status", "Status"),                t(`storage.${selected.status}`, selected.status)],
               ].map(([k,v])=>(
                 <div key={k} style={{ display:"flex", justifyContent:"space-between", alignItems:"center",
                   padding:"6px 0", borderBottom:"1px solid var(--bd)", fontSize:"12px" }}>
@@ -289,7 +291,7 @@ export default function CustomerMapPage() {
                   background:"var(--cp)", color:"var(--bg)", border:"none",
                   borderRadius:"10px", fontFamily:"var(--fd)", fontWeight:700,
                   fontSize:"13px", cursor:"pointer" }}>
-                Get Route →
+                {t("customer.get_route_btn", "Get Route →")}
               </button>
             </div>
           )}
@@ -298,7 +300,9 @@ export default function CustomerMapPage() {
           <div style={{ background:"var(--bg-l)", border:"1px solid var(--bd)", borderRadius:"16px", padding:"14px" }}>
             <div style={{ fontFamily:"var(--fd)", fontWeight:700, fontSize:"13px", color:"var(--tx-m)",
               textTransform:"uppercase", letterSpacing:"0.8px", marginBottom:"10px" }}>
-              {filtered.length} Storage{filtered.length !== 1 ? "s" : ""}
+              {filtered.length === 1
+                ? t("customer.storages_count_one", "1 Storage")
+                : t("customer.storages_count_many", { count: filtered.length, defaultValue: `${filtered.length} Storages` })}
             </div>
             <div style={{ display:"flex", flexDirection:"column", gap:"8px", maxHeight:"280px", overflowY:"auto" }}>
               {filtered.map((s) => {

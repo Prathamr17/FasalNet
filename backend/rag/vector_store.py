@@ -25,63 +25,206 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 KB_DIR = os.path.join(BASE_DIR, "knowledge_base")
 CACHE_FILE = os.path.join(BASE_DIR, "index_cache.pkl")
 
-# Synonyms and aliases for Indian agricultural commodities
+# Synonyms and aliases for Indian agricultural commodities (English, Romanized, Hindi, Marathi)
 SYNONYM_MAP = {
     "kanda": "Onion",
     "pyaz": "Onion",
     "onion": "Onion",
+    "कांदा": "Onion",
+    "प्याज": "Onion",
+    "प्याज़": "Onion",
     "tamatar": "Tomato",
     "tomato": "Tomato",
+    "टमाटर": "Tomato",
+    "टोमॅटो": "Tomato",
     "alu": "Potato",
+    "aloo": "Potato",
     "batata": "Potato",
     "potato": "Potato",
+    "आलू": "Potato",
+    "बटाटा": "Potato",
     "gehun": "Wheat",
+    "gehu": "Wheat",
+    "gahu": "Wheat",
     "wheat": "Wheat",
+    "गेहूं": "Wheat",
+    "गेहूँ": "Wheat",
+    "गहू": "Wheat",
     "kapas": "Cotton",
+    "kapus": "Cotton",
     "cotton": "Cotton",
+    "कपास": "Cotton",
+    "कापूस": "Cotton",
     "soyabean": "Soybean",
     "soybean": "Soybean",
+    "सोयाबीन": "Soybean",
     "dhan": "Rice",
+    "chawal": "Rice",
+    "tandul": "Rice",
     "rice": "Rice",
     "paddy": "Rice",
+    "धान": "Rice",
+    "चावल": "Rice",
+    "तांदूळ": "Rice",
+    "भात": "Rice",
     "ganna": "Sugarcane",
     "oos": "Sugarcane",
+    "us": "Sugarcane",
     "sugarcane": "Sugarcane",
+    "गन्ना": "Sugarcane",
+    "ऊस": "Sugarcane",
     "makka": "Maize",
+    "maka": "Maize",
     "corn": "Maize",
     "maize": "Maize",
+    "मक्का": "Maize",
+    "मका": "Maize",
     "chana": "Gram",
+    "harbhara": "Gram",
     "chickpea": "Gram",
     "gram": "Gram",
+    "चना": "Gram",
+    "हरभरा": "Gram",
     "lahsun": "Garlic",
     "lasun": "Garlic",
     "garlic": "Garlic",
+    "लहसुन": "Garlic",
+    "लसूण": "Garlic",
     "mirchi": "Chilli",
+    "mirch": "Chilli",
     "chilli": "Chilli",
     "chili": "Chilli",
+    "मिर्च": "Chilli",
+    "मिरची": "Chilli",
     "kela": "Banana",
+    "keli": "Banana",
     "banana": "Banana",
+    "केला": "Banana",
+    "केळी": "Banana",
     "draksha": "Grapes",
+    "angoor": "Grapes",
     "grapes": "Grapes",
     "grape": "Grapes",
+    "अंगूर": "Grapes",
+    "द्राक्षे": "Grapes",
     "seb": "Apple",
+    "safarchand": "Apple",
     "apple": "Apple",
+    "सेब": "Apple",
+    "सफरचंद": "Apple",
     "adrak": "Ginger",
     "ale": "Ginger",
     "ginger": "Ginger",
+    "अदरक": "Ginger",
+    "आले": "Ginger",
     "anar": "Pomegranate",
     "dalimb": "Pomegranate",
     "pomegranate": "Pomegranate",
+    "अनार": "Pomegranate",
+    "डाळिंब": "Pomegranate",
     "haldi": "Turmeric",
+    "halad": "Turmeric",
     "turmeric": "Turmeric",
+    "हल्दी": "Turmeric",
+    "हळद": "Turmeric",
 }
+
+# Cross-lingual Hindi / Marathi agricultural query expansion -> English RAG index keywords
+CROSS_LINGUAL_TERMS = {
+    # Storage & Curing
+    "भंडारण": "storage curing shelf life cold storage ventilation humidity",
+    "साठवण": "storage curing shelf life cold storage ventilation humidity",
+    "साठवणूक": "storage curing shelf life cold storage ventilation humidity",
+    "चाळ": "kanda chawl ventilated storage onion curing",
+    "कोल्ड स्टोरेज": "cold storage refrigeration temperature humidity shelf life",
+    "सुकवणे": "curing drying windrowing neck cutting",
+    "सुखाना": "curing drying windrowing neck cutting",
+    "सड": "rot decay fungal neck rot basal rot post-harvest loss",
+    "सड़न": "rot decay fungal neck rot basal rot post-harvest loss",
+    # Disease / Pest / Treatment
+    "रोग": "disease blight blotch wilt rot fungal management treatment fungicide",
+    "बीमारी": "disease blight blotch wilt rot fungal management treatment fungicide",
+    "किड": "pest insect thrips aphid borer infestation insecticide control",
+    "कीट": "pest insect thrips aphid borer infestation insecticide control",
+    "बुरशी": "fungal fungus mould purple blotch blight fungicide spray",
+    "फफूंद": "fungal fungus mould purple blotch blight fungicide spray",
+    "फवारणी": "spray foliar fungicide pesticide prophylactic precautions",
+    "छिड़काव": "spray foliar fungicide pesticide prophylactic precautions",
+    "उपचार": "treatment control spray dosage management",
+    "उपाय": "treatment control prevention precautions management",
+    "काळजी": "precautions care protection safety moisture",
+    "सावधानी": "precautions care protection safety moisture",
+    # Fertilizer / Soil / Irrigation / Harvest
+    "खत": "fertilizer nutrient NPK basal top dressing organic",
+    "खाद": "fertilizer nutrient NPK basal top dressing organic",
+    "उर्वरक": "fertilizer nutrient NPK nitrogen phosphorus potash",
+    "सिंचन": "irrigation water moisture withholding schedule drainage",
+    "सिंचाई": "irrigation water moisture withholding schedule drainage",
+    "पाणी": "irrigation water moisture rain waterlogged",
+    "पानी": "irrigation water moisture rain waterlogged",
+    "काढणी": "harvest harvesting maturity neck fall lifting post-harvest",
+    "कटाई": "harvest harvesting maturity neck fall lifting post-harvest",
+    "माती": "soil loam pH organic drainage",
+    "मिट्टी": "soil loam pH organic drainage",
+    "बियाणे": "seed variety cultivar germination",
+    "बीज": "seed variety cultivar germination",
+    "लागवड": "cultivation sowing planting climate soil temperature",
+    "बुवाई": "cultivation sowing planting climate soil temperature",
+    "खेती": "cultivation farming management climate soil",
+    # Market & Weather
+    "भाव": "market price APMC mandi selling timing rate",
+    "दर": "market price APMC mandi selling timing rate",
+    "बाजार": "market APMC mandi selling comparison arbitrage",
+    "मंडी": "market APMC mandi selling comparison arrivals",
+    "विक्री": "sell market strategy timing dispatch hold",
+    "बेचना": "sell market strategy timing dispatch hold",
+    "बेचें": "sell market strategy timing dispatch hold",
+    "विकावा": "sell market strategy timing dispatch hold",
+    "थांब": "hold store waiting price appreciation",
+    "रुक": "hold store waiting price appreciation",
+    "पाऊस": "rain rainfall wet weather harvest risk disease",
+    "बारिश": "rain rainfall wet weather harvest risk disease",
+    "हवामान": "weather climate humidity temperature rainfall",
+    "मौसम": "weather climate humidity temperature rainfall",
+    "आर्द्रता": "humidity relative humidity moisture fungal",
+    "नमी": "humidity relative humidity moisture fungal",
+    "तापमान": "temperature heat frost thermal stress",
+    "अंदाज": "forecast prediction price outlook trend",
+    "पूर्वानुमान": "forecast prediction price outlook trend",
+    "जोखीम": "risk loss spoilage assessment precaution",
+    "जोखिम": "risk loss spoilage assessment precaution",
+    "आयसीएआर": "ICAR university agricultural guidelines",
+    "आईसीएआर": "ICAR university agricultural guidelines",
+}
+
+
+def expand_multilingual_query(query: str) -> str:
+    """Append canonical English agricultural & crop keywords when Devanagari terms appear."""
+    if not query:
+        return ""
+    lower = query.lower()
+    expansions = []
+    for term, canonical in SYNONYM_MAP.items():
+        if term in lower or term in query:
+            expansions.append(canonical)
+    for term, eng_terms in CROSS_LINGUAL_TERMS.items():
+        if term in query:
+            expansions.append(eng_terms)
+    if not expansions:
+        return query
+    return f"{query} {' '.join(expansions)}"
 
 
 def normalize_commodity_name(raw_name: Optional[str]) -> str:
     if not raw_name:
         return "General"
-    clean = re.sub(r"[^a-zA-Z]", "", raw_name.lower().strip())
-    return SYNONYM_MAP.get(clean, raw_name.strip().capitalize())
+    stripped = raw_name.strip()
+    if stripped in SYNONYM_MAP:
+        return SYNONYM_MAP[stripped]
+    clean = re.sub(r"[^a-zA-Z]", "", stripped.lower())
+    if clean in SYNONYM_MAP:
+        return SYNONYM_MAP[clean]
+    return stripped.capitalize()
 
 
 class DocumentChunk:
@@ -283,15 +426,16 @@ class AgriculturalVectorStore:
                 return []
 
         norm_crop = normalize_commodity_name(crop) if crop else None
+        expanded_query = expand_multilingual_query(query)
 
         # Build search query string
-        tokens = [t for t in re.findall(r"\w+", query.lower()) if len(t) > 2]
+        tokens = [t for t in re.findall(r"\w+", expanded_query.lower()) if len(t) > 2]
         query_terms = list(tokens)
         if norm_crop and norm_crop.lower() != "general":
             query_terms.insert(0, norm_crop)
             query_terms.insert(0, norm_crop)
 
-        search_query_str = " ".join(query_terms) if query_terms else (query or "agriculture crop advisory")
+        search_query_str = " ".join(query_terms) if query_terms else (expanded_query or "agriculture crop advisory")
 
         query_vec = self.vectorizer.transform([search_query_str])
         similarities = cosine_similarity(query_vec, self.embeddings_matrix).flatten()

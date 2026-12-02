@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 from enum import Enum
 import warnings
+from utils.i18n import normalize_language
 
 warnings.filterwarnings('ignore')
 log = logging.getLogger(__name__)
@@ -52,37 +53,26 @@ class ConfidenceLevel(Enum):
 
 def calculate_trend_indicators(
     prices: List[float],
-    horizon_days: int = 30
+    horizon_days: int = 30,
+    language: str = "en"
 ) -> Dict[str, Any]:
     """
     Calculate trend indicator for 30 or 60 days.
-
-    Args:
-        prices: Historical price list (must have at least 30 values)
-        horizon_days: Forecast horizon (30 or 60)
-
-    Returns:
-        Dictionary:
-        {
-            "direction": "UP" | "DOWN" | "NEUTRAL",
-            "confidence": "high" | "medium" | "low",
-            "reason": "string",
-            "horizon_days": 30 or 60
-        }
-
-    Example:
-        >>> prices = [100, 105, 103, 108, 110, ...]  # 30+ values
-        >>> trend = calculate_trend_indicators(prices, horizon_days=30)
-        >>> print(trend["direction"])  # "UP"
     """
+    lang = normalize_language(language, "en")
 
     # Validate input
     if not prices or len(prices) < 30:
+        insuff = {
+            "hi": "रुझान का पूर्वानुमान लगाने के लिए पर्याप्त ऐतिहासिक डेटा नहीं है।",
+            "mr": "कल अंदाज वर्तवण्यासाठी पुरेसा ऐतिहासिक डेटा उपलब्ध नाही.",
+        }.get(lang, "Insufficient historical data to predict trend.")
         return {
             "direction": "NEUTRAL",
             "confidence": "low",
-            "reason": "Insufficient historical data to predict trend.",
-            "horizon_days": horizon_days
+            "reason": insuff,
+            "horizon_days": horizon_days,
+            "language": lang,
         }
 
     try:
@@ -93,11 +83,16 @@ def calculate_trend_indicators(
             prices_array = prices_array[~np.isnan(prices_array)]
 
         if len(prices_array) < 30:
+            insuff_valid = {
+                "hi": "पर्याप्त मान्य ऐतिहासिक डेटा उपलब्ध नहीं है।",
+                "mr": "पुरेसा वैध ऐतिहासिक डेटा उपलब्ध नाही.",
+            }.get(lang, "Insufficient valid historical data.")
             return {
                 "direction": "NEUTRAL",
                 "confidence": "low",
-                "reason": "Insufficient valid historical data.",
-                "horizon_days": horizon_days
+                "reason": insuff_valid,
+                "horizon_days": horizon_days,
+                "language": lang,
             }
 
         # Calculate 4 signals
@@ -149,23 +144,29 @@ def calculate_trend_indicators(
 
         # Generate reasoning
         reason = _generate_reason(
-            direction, confidence, horizon_days, signal_labels
+            direction, confidence, horizon_days, signal_labels, language=lang
         )
 
         return {
             "direction": direction.value,
             "confidence": confidence.value,
             "reason": reason,
-            "horizon_days": horizon_days
+            "horizon_days": horizon_days,
+            "language": lang,
         }
 
     except Exception as e:
         log.warning(f"Error in trend calculation: {e}")
+        unable = {
+            "hi": "इस समय रुझान की गणना करने में असमर्थ।",
+            "mr": "सध्या कल मोजणे शक्य नाही.",
+        }.get(lang, "Unable to calculate trend at this time.")
         return {
             "direction": "NEUTRAL",
             "confidence": "low",
-            "reason": "Unable to calculate trend at this time.",
-            "horizon_days": horizon_days
+            "reason": unable,
+            "horizon_days": horizon_days,
+            "language": lang,
         }
 
 
@@ -358,22 +359,57 @@ def _generate_reason(
     direction: TrendDirection,
     confidence: ConfidenceLevel,
     horizon_days: int,
-    signal_labels: List[Tuple[str, float]]
+    signal_labels: List[Tuple[str, float]],
+    language: str = "en"
 ) -> str:
     """
-    Generate human-readable reasoning for trend prediction.
-
-    Args:
-        direction: Predicted trend direction
-        confidence: Confidence level
-        horizon_days: Forecast horizon (30 or 60)
-        signal_labels: List of (signal_name, signal_value) tuples
-
-    Returns:
-        Reasoning string
+    Generate human-readable reasoning for trend prediction in en/hi/mr.
     """
+    lang = normalize_language(language, "en")
+    dominant_signal = max(signal_labels, key=lambda x: abs(x[1]))
+    signal_name, signal_strength = dominant_signal
 
-    # Strength descriptor
+    if lang == "hi":
+        strength_words = {"high": "मज़बूत", "medium": "मध्यम", "low": "हल्का"}
+        strength = strength_words.get(confidence.value, "मध्यम")
+        if direction == TrendDirection.UP:
+            base = f"अगले {horizon_days} दिनों में {strength} तेजी का रुझान संभावित है"
+        elif direction == TrendDirection.DOWN:
+            base = f"अगले {horizon_days} दिनों में {strength} गिरावट का रुझान संभावित है"
+        else:
+            base = f"अगले {horizon_days} दिनों में बाज़ार स्थिर रहने की संभावना है"
+
+        if abs(signal_strength) > 0.3:
+            signal_notes = {
+                "seasonal": " (ऐतिहासिक मौसमी पैटर्न के आधार पर)",
+                "momentum": " (चलती औसत गति के आधार पर)",
+                "volatility": " (वर्तमान बाज़ार अस्थिरता के अनुसार समायोजित)",
+                "cyclical": " (चक्रीय पैटर्न के आधार पर)",
+            }
+            base += signal_notes.get(signal_name, "")
+        return base + "।"
+
+    if lang == "mr":
+        strength_words = {"high": "भक्कम", "medium": "मध्यम", "low": "सौम्य"}
+        strength = strength_words.get(confidence.value, "मध्यम")
+        if direction == TrendDirection.UP:
+            base = f"पुढील {horizon_days} दिवसांत {strength} तेजीचा कल अपेक्षित आहे"
+        elif direction == TrendDirection.DOWN:
+            base = f"पुढील {horizon_days} दिवसांत {strength} घसरणीचा कल अपेक्षित आहे"
+        else:
+            base = f"पुढील {horizon_days} दिवसांत बाजारभाव स्थिर राहण्याची शक्यता आहे"
+
+        if abs(signal_strength) > 0.3:
+            signal_notes = {
+                "seasonal": " (ऐतिहासिक हंगामी पॅटर्नवर आधारित)",
+                "momentum": " (मूव्हिंग एव्हरेज गतीवर आधारित)",
+                "volatility": " (सध्याच्या बाजार चढ-उतारानुसार समायोजित)",
+                "cyclical": " (आढळलेल्या चक्रीय पॅटर्नवर आधारित)",
+            }
+            base += signal_notes.get(signal_name, "")
+        return base + "."
+
+    # English
     strength_words = {
         "high": "strong",
         "medium": "moderate",
@@ -381,7 +417,6 @@ def _generate_reason(
     }
     strength = strength_words.get(confidence.value, "moderate")
 
-    # Base reasoning with direction and horizon
     if direction == TrendDirection.UP:
         base = f"{strength.capitalize()} upward trend expected"
     elif direction == TrendDirection.DOWN:
@@ -391,11 +426,6 @@ def _generate_reason(
 
     base += f" over the next {horizon_days} days"
 
-    # Find dominant signal
-    dominant_signal = max(signal_labels, key=lambda x: abs(x[1]))
-    signal_name, signal_strength = dominant_signal
-
-    # Add signal-based explanation
     if abs(signal_strength) > 0.3:
         if signal_name == "seasonal":
             base += " based on historical seasonality pattern"
@@ -413,21 +443,14 @@ def _generate_reason(
 
 def calculate_trend_indicators_batch(
     prices_dict: Dict[str, List[float]],
-    horizon_days: int = 30
+    horizon_days: int = 30,
+    language: str = "en"
 ) -> Dict[str, Dict[str, Any]]:
     """
     Calculate trend indicators for multiple commodities/cities.
-
-    Args:
-        prices_dict: Dictionary mapping keys to price lists
-        horizon_days: Forecast horizon
-
-    Returns:
-        Dictionary mapping same keys to trend indicator results
     """
-
     results = {}
     for key, prices in prices_dict.items():
-        results[key] = calculate_trend_indicators(prices, horizon_days)
+        results[key] = calculate_trend_indicators(prices, horizon_days, language=language)
 
     return results

@@ -147,7 +147,7 @@ export const TrendIndicators = ({ trends }) => {
                     fontWeight: 800,
                     letterSpacing: '.5px'
                   }}>
-                    {item.direction}
+                    {t(`ai_advisor.dir_${(item.direction || 'neutral').toLowerCase()}`, item.direction)}
                   </span>
 
                   {/* Confidence Badge */}
