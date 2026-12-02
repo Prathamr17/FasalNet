@@ -717,6 +717,10 @@ cp .env.example .env           # Edit with your values
 
 # Initialize database
 psql $DATABASE_URL -f database/schema.sql
+psql $DATABASE_URL -f database/migration_otp.sql
+psql $DATABASE_URL -f database/v7_delivery_migration.sql
+psql $DATABASE_URL -f database/v8_payment_migration.sql
+psql $DATABASE_URL -f database/v9_market_and_delivery_migration.sql
 python seed_demo.py            # Load demo storages + crops
 
 # Run development server
@@ -724,6 +728,10 @@ python app.py
 # → API live at http://localhost:5000
 # → Health check: GET http://localhost:5000/health
 ```
+
+For an existing v8 database, apply `database/v9_market_and_delivery_migration.sql` after verifying the backup. It creates the market price table and lookup index when absent and allows delivery history to retain an unassigned driver after account deletion. Market price ingestion remains a separate operation.
+
+Set `DATABASE_URL` or `DB_URL` in the backend environment. Configure `CORS_ORIGINS` as a comma-separated list of exact frontend origins and `GOOGLE_CLIENT_ID` for Google sign-in.
 
 ### Frontend
 
