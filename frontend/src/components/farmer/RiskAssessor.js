@@ -1,5 +1,5 @@
 // components/farmer/RiskAssessor.js — v4: clean light UI, no duplicate output
-import { useState } from "react";
+import { useId, useState } from "react";
 import { farmerAPI } from "../../services/api";
 
 const CROPS = [
@@ -9,6 +9,7 @@ const CROPS = [
 ];
 
 export default function RiskAssessor({ onRiskResult }) {
+  const fieldId = useId();
   const [form, setForm] = useState({
     crop_type: "tomato", harvest_age_days: 4,
     quantity_kg: 500, weather_temp_celsius: 32, travel_delay_hours: 0,
@@ -22,7 +23,12 @@ export default function RiskAssessor({ onRiskResult }) {
     e.preventDefault();
     setLoading(true); setError("");
     try {
-      const { data } = await farmerAPI.predictRisk(form);
+      const { data } = await farmerAPI.predictRisk({
+        crop_type: form.crop_type.replaceAll(" ", "_"),
+        harvest_age_hrs: form.harvest_age_days * 24,
+        ambient_temp_c: form.weather_temp_celsius,
+        travel_time_hrs: form.travel_delay_hours,
+      });
       onRiskResult?.({ ...data, quantity_kg: form.quantity_kg, crop_type: form.crop_type });
     } catch {
       // Rule-based fallback
@@ -79,8 +85,8 @@ export default function RiskAssessor({ onRiskResult }) {
       <form onSubmit={handleSubmit} style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
         {/* Crop type */}
         <div style={fieldStyle}>
-          <label style={labelStyle}>Crop Type</label>
-          <select className="inp" value={form.crop_type} onChange={e => set("crop_type", e.target.value)}>
+          <label htmlFor={`${fieldId}-crop`} style={labelStyle}>Crop Type</label>
+          <select id={`${fieldId}-crop`} className="inp" value={form.crop_type} onChange={e => set("crop_type", e.target.value)}>
             {CROPS.map(c => (
               <option key={c} value={c}>{c.charAt(0).toUpperCase()+c.slice(1)}</option>
             ))}
@@ -96,8 +102,9 @@ export default function RiskAssessor({ onRiskResult }) {
             { label:"Travel Delay (hrs)",  key:"travel_delay_hours",   type:"number", min:0, max:72        },
           ].map(({ label, key, type, min, max, step }) => (
             <div key={key} style={fieldStyle}>
-              <label style={labelStyle}>{label}</label>
+              <label htmlFor={`${fieldId}-${key}`} style={labelStyle}>{label}</label>
               <input
+                id={`${fieldId}-${key}`}
                 className="inp" type={type} min={min} max={max} step={step}
                 value={form[key]}
                 onChange={e => set(key, parseFloat(e.target.value) || 0)}

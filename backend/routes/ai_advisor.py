@@ -16,6 +16,7 @@ from services.ai_recommendation_service import (
     ask_ai_farmer_chat
 )
 from services.gemini_service import test_gemini_connection
+from services.grok_service import test_grok_connection
 from rag.vector_store import get_vector_store
 
 logger = logging.getLogger("fasalnet.routes.ai_advisor")
@@ -23,7 +24,6 @@ ai_bp = Blueprint("ai_advisor", __name__, url_prefix="/api/ai")
 
 
 @ai_bp.route("/gemini-test", methods=["GET", "POST"])
-@ai_bp.route("/grok-test", methods=["GET", "POST"])
 def gemini_test():
     """
     Isolated minimal Gemini API connection test without RAG/XGBoost/weather overhead.
@@ -32,6 +32,12 @@ def gemini_test():
     result = test_gemini_connection(request_id=req_id)
     status_code = 200 if result.get("success") else 503
     return jsonify(result), status_code
+
+
+@ai_bp.route("/grok-test", methods=["GET", "POST"])
+def grok_test():
+    result = test_grok_connection(request_id=str(uuid.uuid4())[:8])
+    return jsonify(result), 200 if result.get("success") else 503
 
 
 @ai_bp.route("/market-advice", methods=["GET", "POST"])

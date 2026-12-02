@@ -25,7 +25,8 @@ export default function WeatherSection({
   const { t } = useTranslation();
 
   const current = weatherData?.current;
-  const forecast = Array.isArray(weatherData?.forecast) ? weatherData.forecast : [];
+  const rawForecast = Array.isArray(weatherData?.forecast) ? weatherData.forecast : [];
+  const forecast = rawForecast.slice(0, forecastDays);
   const advisoriesList = Array.isArray(weatherData?.advisories)
     ? weatherData.advisories
     : typeof weatherData?.advisories === "object" && weatherData?.advisories !== null

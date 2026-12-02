@@ -6,6 +6,7 @@ from flask import Blueprint, request, jsonify
 from services.otp_service import get_otp_service
 from helpers.password_reset_helper import PasswordResetHelper
 from utils.db import query
+from utils.roles import PUBLIC_SIGNUP_ROLES
 from werkzeug.security import generate_password_hash
 from flask_jwt_extended import create_access_token
 import logging
@@ -120,6 +121,10 @@ def signup_with_otp():
         email = data["email"].strip()
         otp = data["otp"].strip()
         
+        role = data["role"]
+        if not isinstance(role, str) or role.lower() not in PUBLIC_SIGNUP_ROLES:
+            return jsonify({"error": "Invalid signup role"}), 400
+
         # Verify OTP first
         success, message = otp_service.verify_otp(email, otp, "SIGNUP")
         if not success:

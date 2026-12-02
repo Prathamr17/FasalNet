@@ -68,6 +68,7 @@ export default function OTPVerification({ email, purpose = "SIGNUP", onVerified,
 
             <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               <input
+                aria-label="Six-digit verification code" inputMode="numeric" autoComplete="one-time-code"
                 type="text" maxLength="6" placeholder="000000" value={otp}
                 onChange={e => setOtp(e.target.value.replace(/\D/g, ""))}
                 onKeyDown={e => e.key === "Enter" && handleVerify()}

@@ -44,16 +44,9 @@ log = logging.getLogger(__name__)
 forecast_v3_bp = Blueprint("forecast_v3", __name__, url_prefix="/api/market/forecast-v3")
 
 # Database configuration
-DEFAULT_DB_URL = (
-    "postgresql://neondb_owner:npg_hNsGgVLf62uB"
-    "@ep-gentle-feather-anbhl1fl-pooler.c-6.us-east-1.aws.neon.tech"
-    "/neondb?sslmode=require&channel_binding=require"
-)
-
 DATABASE_URL = (
     os.environ.get("DATABASE_URL")
     or os.environ.get("DB_URL")
-    or DEFAULT_DB_URL
 )
 TABLE = "mh_market_prices"
 
@@ -118,7 +111,10 @@ def post_forecast_v3():
     data = request.get_json() or {}
     city = data.get("city", "Pune").strip()
     commodity = data.get("commodity", "Onion").strip()
-    horizon = int(data.get("horizon", data.get("days", 14)))
+    try:
+        horizon = int(data.get("horizon", data.get("days", 14)))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "Invalid forecast horizon"}), 400
     horizon = 14 if horizon >= 14 else 7
 
     if not city or not commodity:
@@ -223,7 +219,10 @@ def post_continuous_forecast():
     data = request.get_json() or {}
     city = data.get("city", "").strip()
     commodity = data.get("commodity", "").strip()
-    horizon = int(data.get("horizon", data.get("days", 7)))
+    try:
+        horizon = int(data.get("horizon", data.get("days", 7)))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "Invalid forecast horizon"}), 400
     horizon = 14 if horizon >= 14 else 7
 
     if not city or not commodity:

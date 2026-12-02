@@ -39,13 +39,13 @@ const TOWN_COORDINATES = {
   "yeola": { lat: 20.0417, lon: 74.4833 },
 };
 
-function resolveCoords(name) {
-  if (!name) return { lat: 18.5204, lon: 73.8567 };
+function resolveCoords(name, fallback = { lat: 18.5204, lon: 73.8567 }) {
+  if (!name) return fallback;
   const lower = name.toLowerCase();
   for (const [k, v] of Object.entries(TOWN_COORDINATES)) {
     if (lower.includes(k)) return v;
   }
-  return { lat: 18.5204, lon: 73.8567 };
+  return fallback;
 }
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -67,8 +67,10 @@ function OpenStreetMapArbitrage({ currentMarket, bestMarket, currentPrice, bestP
   const leafletMapRef = useRef(null);
 
   const curCoords = useMemo(() => {
+    const marketCoords = resolveCoords(currentMarket, null);
+    if (marketCoords) return marketCoords;
     if (userLat && userLon) return { lat: userLat, lon: userLon };
-    return resolveCoords(currentMarket);
+    return { lat: 18.5204, lon: 73.8567 };
   }, [currentMarket, userLat, userLon]);
 
   const bestCoords = useMemo(() => {
@@ -426,8 +428,9 @@ export default function AIAgriculturalAdvisor({
 
   const fetchDrawerWeather = useCallback(async (overrideDays) => {
     const targetDays = overrideDays !== undefined ? overrideDays : weatherDays;
-    const curLat = lat || resolveCoords(city).lat;
-    const curLon = lon || resolveCoords(city).lon;
+    const cityCoords = resolveCoords(city, null);
+    const curLat = cityCoords?.lat ?? lat ?? 18.5204;
+    const curLon = cityCoords?.lon ?? lon ?? 73.8567;
     setWeatherDrawerLoading(true);
     try {
       const res = await weatherAPI.summary({ lat: curLat, lon: curLon, days: targetDays });
@@ -780,12 +783,12 @@ export default function AIAgriculturalAdvisor({
                             {weatherDays}-Day Detailed Forecast
                           </span>
                           <span className="text-[10px] text-ink-muted font-bold">
-                            {weatherDrawerData?.forecast?.length || weatherDays} Days
+                            {Math.min(weatherDrawerData?.forecast?.length || weatherDays, weatherDays)} Days
                           </span>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2.5">
-                          {(weatherDrawerData?.forecast || Array.from({ length: weatherDays })).map((day, idx) => (
+                          {(weatherDrawerData?.forecast ? weatherDrawerData.forecast.slice(0, weatherDays) : Array.from({ length: weatherDays })).map((day, idx) => (
                             <div key={idx} className="rounded-lg border border-line bg-surface-light p-3 text-center transition-all hover:border-accent/40">
                               <div className="text-xs font-extrabold text-ink">
                                 {idx === 0 ? "Today" : idx === 1 ? "Tomorrow" : day?.day_name || `Day ${idx + 1}`}
@@ -937,8 +940,8 @@ export default function AIAgriculturalAdvisor({
                         <BarChart2 size={14} className="text-accent" />
                         Price Forecast Trajectory ({days} Days)
                       </span>
-                      <span className="text-[10.5px] font-semibold text-ink-muted">
-                        XGBoost Weather-Enriched Model
+                      <span className="text-xs font-semibold text-ink-muted">
+                        Weather-Enriched Forecast Model
                       </span>
                     </div>
                     <MiniTrendChart currentPrice={currentPrice} targetPrice={targetPrice} days={days} />
@@ -957,7 +960,7 @@ export default function AIAgriculturalAdvisor({
                       <div className="flex items-center justify-between rounded-md border border-line bg-surface-card p-3">
                         <div>
                           <div className="text-xs font-bold text-ink">Path A ({city})</div>
-                          <div className="text-[11px] text-ink-muted">Local Mandi · Base Rate ₹{currentPrice}/q</div>
+                          <div className="text-xs text-ink-muted">Local Mandi · Base Rate ₹{currentPrice}/q</div>
                         </div>
                         <div className="flex items-center gap-3">
                           <svg width="60" height="20">
@@ -965,7 +968,7 @@ export default function AIAgriculturalAdvisor({
                           </svg>
                           <div className="text-right">
                             <div className="text-xs font-bold text-ink">₹{currentPrice}/q</div>
-                            <div className="text-[9.5px] text-ink-muted">0 km</div>
+                            <div className="text-xs text-ink-muted">0 km</div>
                           </div>
                         </div>
                       </div>

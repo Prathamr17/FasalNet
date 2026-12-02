@@ -2,25 +2,51 @@
 FasalNet – Database Utilities
 Thread-safe PostgreSQL connection pool using psycopg2.
 """
+from threading import BoundedSemaphore, Lock
+
 import psycopg2
 import psycopg2.pool
 from psycopg2.extras import RealDictCursor
-from flask import g, current_app
+from flask import g
+from werkzeug.exceptions import ServiceUnavailable
 from settings import Config
 
 # Module-level connection pool (initialised once on first import)
-_pool: psycopg2.pool.ThreadedConnectionPool | None = None
+class WaitingConnectionPool(psycopg2.pool.ThreadedConnectionPool):
+    def __init__(self, minconn, maxconn, *, wait_timeout=5, **kwargs):
+        super().__init__(minconn, maxconn, **kwargs)
+        self._slots = BoundedSemaphore(maxconn)
+        self._wait_timeout = wait_timeout
+
+    def getconn(self):
+        if not self._slots.acquire(timeout=self._wait_timeout):
+            raise ServiceUnavailable("Database is busy.", retry_after=1)
+        try:
+            return super().getconn()
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def putconn(self, conn):
+        try:
+            super().putconn(conn)
+        except psycopg2.Error:
+            super().putconn(conn, close=True)
+        finally:
+            self._slots.release()
 
 
-def get_pool() -> psycopg2.pool.ThreadedConnectionPool:
+_pool: WaitingConnectionPool | None = None
+_pool_lock = Lock()
+
+
+def get_pool() -> WaitingConnectionPool:
     """Return (or create) the shared connection pool."""
     global _pool
     if _pool is None:
-        _pool = psycopg2.pool.ThreadedConnectionPool(
-            minconn=1,
-            maxconn=10,
-            dsn=Config.DATABASE_URL
-        )
+        with _pool_lock:
+            if _pool is None:
+                _pool = WaitingConnectionPool(minconn=1, maxconn=10, dsn=Config.DATABASE_URL)
     return _pool
 
 
@@ -80,6 +106,9 @@ def query(sql: str, params=None, fetchone=False, fetchall=False, commit=False):
                 rows = cur.fetchall()
                 return [dict(r) for r in rows]
         return None
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         if not in_ctx and _pool is not None:
             try:

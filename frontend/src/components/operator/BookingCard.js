@@ -7,9 +7,11 @@ export default function BookingCard({ booking: b, onUpdate }) {
   const [notes,   setNotes]    = useState("");
   const [showNotes, setShowNotes] = useState(false);
   const [done,    setDone]     = useState(null); // "approved" | "rejected"
+  const [error, setError] = useState("");
 
   const act = async (action) => {
     setLoad(true);
+    setError("");
     try {
       if (action === "approve") {
         await bookingAPI.approve({ booking_id: b.id, notes });
@@ -21,7 +23,7 @@ export default function BookingCard({ booking: b, onUpdate }) {
       // Small delay so the success flash is visible before parent re-fetches
       setTimeout(() => onUpdate(), 800);
     } catch (err) {
-      alert(err.response?.data?.error || "Action failed");
+      setError(err.response?.data?.error || "Action failed");
     } finally { setLoad(false); }
   };
 
@@ -103,10 +105,11 @@ export default function BookingCard({ booking: b, onUpdate }) {
 
       {showNotes && (
         <textarea className="inp" value={notes} onChange={e=>setNotes(e.target.value)}
-          placeholder="Add a note (optional)…" rows={2}
+          aria-label="Booking note" placeholder="Add a note (optional)…" rows={2}
           style={{ resize:"none", marginBottom:"10px", fontSize:"12px" }} />
       )}
 
+      {error && <p role="alert" style={{ color:"var(--danger)" }}>{error}</p>}
       {b.status === "pending" && (
         <div style={{ display:"flex", gap:"8px", flexWrap:"wrap", alignItems:"center" }}>
           <button className="btn btn-ghost" onClick={() => setShowNotes(v=>!v)}

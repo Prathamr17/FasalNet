@@ -890,7 +890,7 @@ function LineChart({ series, forecastSeries = [] }) {
                 <div style={{ width: 9, height: 9, borderRadius: "50%", background: hit.color, flexShrink: 0 }} />
                 <div style={{ flex: 1, fontSize: "11px", color: "var(--tx-m)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {hit.label.replace(/ APMC$/, "")}
-                  {hit.isForecast && <span style={{ color: "#5C3A5C", marginLeft: 4, fontSize: "9px", fontWeight: 700 }}>XGBoost</span>}
+                  {hit.isForecast && <span style={{ color: "#5C3A5C", marginLeft: 4, fontSize: "11px", fontWeight: 700 }}>Forecast</span>}
                 </div>
                 <div style={{ fontWeight: 800, fontSize: "12px", color: "var(--tx)", fontFamily: "var(--fd)", flexShrink: 0 }}>
                   ₹{hit.price.toLocaleString("en-IN")}
@@ -914,7 +914,7 @@ function LineChart({ series, forecastSeries = [] }) {
             <svg width="16" height="6" style={{ flexShrink: 0 }}>
               <line x1="0" y1="3" x2="16" y2="3" stroke={s.color} strokeWidth="2.5" strokeDasharray="5 3" />
             </svg>
-            <span style={{ fontSize: "11px", color: s.color, fontWeight: 600 }}>{s.label} (XGBoost)</span>
+            <span style={{ fontSize: "12px", color: s.color, fontWeight: 600 }}>{s.label} (Forecast)</span>
           </div>
         ))}
         <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
@@ -988,7 +988,7 @@ function HeatmapGrid({ matrix, dates, commodities }) {
   const shownDates = (dates || []).filter((_, i) => i % Math.max(1, Math.floor((dates || []).length / 15)) === 0 || i === (dates || []).length - 1);
   return (
     <div style={{ overflowX: "auto" }}>
-      <table style={{ borderCollapse: "collapse", fontSize: "10px", minWidth: "100%" }}>
+      <table style={{ borderCollapse: "collapse", fontSize: "12px", minWidth: "100%" }}>
         <thead>
           <tr>
             <th style={{ padding: "4px 8px", color: "var(--tx-s)", textAlign: "left", fontWeight: 600, minWidth: "120px" }}>{t("market.commodity")}</th>
@@ -1004,17 +1004,21 @@ function HeatmapGrid({ matrix, dates, commodities }) {
               <td style={{ padding: "3px 8px", color: "var(--tx-m)", fontWeight: 500, maxWidth: "120px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c}</td>
               {shownDates.map(d => {
                 const v = matrix?.[c]?.[d] || 0;
+                const hasVal = v > 0;
                 return (
-                  <td key={d} title={`${c} | ${d} | ₹${Math.round(v).toLocaleString("en-IN")}`}
-                    style={{ background: toColor(v), padding: "3px 4px", textAlign: "center",
-                      color: "transparent", userSelect: "none", border: "1px solid var(--bg)", cursor: "default" }}>{Math.round(v)}</td>
+                  <td key={d} title={`${c} | ${d} | ${hasVal ? `₹${Math.round(v).toLocaleString("en-IN")}` : "N/A"}`}
+                    style={{ background: hasVal ? toColor(v) : "var(--bg-l)", padding: "3px 4px", textAlign: "center",
+                      color: hasVal ? "transparent" : "var(--tx-s)", fontSize: hasVal ? undefined : "11px",
+                      userSelect: "none", border: "1px solid var(--bg)", cursor: "default" }}>
+                    {hasVal ? Math.round(v) : "N/A"}
+                  </td>
                 );
               })}
             </tr>
           ))}
         </tbody>
       </table>
-      <div style={{ fontSize: "10px", color: "var(--tx-s)", marginTop: "6px" }}>
+      <div style={{ fontSize: "12px", color: "var(--tx-s)", marginTop: "6px" }}>
         {commodities.length > 20 && ` Showing top 20 of ${commodities.length} commodities.`}
       </div>
     </div>
@@ -1689,14 +1693,11 @@ export default function FarmerMarketIntelligencePage() {
               <h1 className="flex items-center gap-2.5 font-display text-[1.75rem] font-extrabold text-ink">
                 <BarChart3 size={26} className="text-accent" /> {t('mi.title', 'Market Intelligence')}
               </h1>
-              <span className="inline-flex items-center gap-1.5 rounded-pill border border-safe/25 bg-safe-bg px-2.5 py-1 text-[11.5px] font-bold text-safe">
+              <span className="inline-flex items-center gap-1.5 rounded-pill border border-safe/25 bg-safe-bg px-2.5 py-1 text-xs font-bold text-safe">
                 <span className="h-[7px] w-[7px] animate-[tickerPulse_1.8s_ease-in-out_infinite] rounded-full bg-safe" />
                 {t("mi.live_feed", "Live Mandi Feed")}
               </span>
             </div>
-            <p className="mt-1 text-[12.5px] text-ink-muted">
-              {t('mi.subtitle', 'Live APMC price data · Maharashtra · Auto-updated daily')}
-            </p>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
@@ -1705,18 +1706,6 @@ export default function FarmerMarketIntelligencePage() {
                 <Calendar size={13} /> {t('mi.latest_date', 'Latest:')} <strong className="text-ink">{syncStatus.newest}</strong>
               </div>
             )}
-            <motion.button
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={handleManualRefresh}
-              disabled={syncing || loading}
-              style={{ ...SECONDARY_BTN, borderRadius: "12px" }}
-              className="inline-flex items-center gap-1.5 disabled:opacity-60"
-              title={t("mi.refresh_data", "Refresh Data")}
-            >
-              <RefreshCw size={13} className={syncing ? "animate-spin" : ""} />
-              <span>{syncing ? t("market.syncing", "Syncing…") : t("mi.refresh_data", "Refresh Data")}</span>
-            </motion.button>
           </div>
         </div>
       </Reveal>
@@ -1939,7 +1928,7 @@ export default function FarmerMarketIntelligencePage() {
                 disabled={loading || arimaLoading}
                 style={{ ...BTN, flex: 1, padding: "7px 14px", fontSize: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
               >
-                {(loading || arimaLoading) ? <><Spin /> {t("market.loading", "Loading…")}</> : `${t("market.apply", "Apply Filters")} →`}
+                {(loading || arimaLoading) ? <><Spin /> {t("market.loading", "Loading…")}</> : t("market.apply", "Apply →")}
               </button>
             </div>
           </div>
@@ -1971,19 +1960,16 @@ export default function FarmerMarketIntelligencePage() {
           {/* 2. Forecast Target Price */}
           <RevealItem style={{ ...CARD, padding: "16px 18px" }} className="min-w-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-soft">
-                <Wand2 size={12} /> {t("mi.kpi_forecast_target", { days: arimaDays, defaultValue: `${arimaDays}-Day Target Price` })}
-              </span>
-              <span className="shrink-0 rounded-md bg-info-bg px-1.5 py-0.5 text-[10px] font-bold text-info">
-                XGBoost
+              <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-soft">
+                <Wand2 size={13} /> {t("mi.kpi_forecast_target", { days: arimaDays, defaultValue: `${arimaDays}-Day Target Price` })}
               </span>
             </div>
             <div style={{ fontSize: "1.75rem", fontWeight: 900, color: "var(--cp)", fontFamily: "var(--fd)", lineHeight: 1.1 }}>
               {forecastTargetPrice}
-              <span style={{ fontSize: "11.5px", fontWeight: 500, color: "var(--tx-s)", marginLeft: "4px" }}>/quintal</span>
+              <span style={{ fontSize: "12.5px", fontWeight: 500, color: "var(--tx-s)", marginLeft: "4px" }}>/quintal</span>
             </div>
-            <div style={{ fontSize: "11px", color: "var(--tx-m)", marginTop: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {forecastTargetDate ? `Target: ${forecastTargetDate}` : `${arimaDays}-Day Horizon ML`}
+            <div style={{ fontSize: "12px", color: "var(--tx-m)", marginTop: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {forecastTargetDate ? `Target: ${forecastTargetDate}` : `${arimaDays}-Day Horizon`}
             </div>
           </RevealItem>
 
@@ -2094,16 +2080,16 @@ export default function FarmerMarketIntelligencePage() {
             transition={{ duration: 0.18 }}
           >
 
-        {/* TAB 0: Price Trend & XGBoost Forecast */}
+        {/* TAB 0: Price Trend & Forecast */}
         {activeTab === 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
             {/* Chart Area */}
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", flexWrap: "wrap", gap: "8px" }}>
-                <div style={{ fontSize: "11px", color: "var(--tx-s)", display: "flex", alignItems: "center", gap: "10px" }}>
+                <div style={{ fontSize: "12.5px", color: "var(--tx-s)", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                   <span>● Solid: Actual APMC Price</span>
-                  <span>╌╌ Dashed: XGBoost Forecast</span>
-                  <span>▒ Shaded: Min–Max Regression Band</span>
+                  <span>╌╌ Dashed: Price Forecast</span>
+                  <span>▒ Shaded: Min–Max Range Band</span>
                 </div>
                 {(loading || arimaLoading) && <Spin />}
               </div>
@@ -2212,15 +2198,17 @@ export default function FarmerMarketIntelligencePage() {
       </Reveal>
 
 
-      {/* ── 6. AI AGRICULTURAL & MARKET ADVISOR (Gemini Free Tier) ── */}
+      {/* ── 6. AI AGRICULTURAL & MARKET ADVISORY ── */}
       <Reveal delay={0.1} style={{ position: "relative", zIndex: 3, marginBottom: "36px" }}>
-        <AIAgriculturalAdvisor
-          city={selectedCities[0] || (cities && cities[0]) || "Sangli"}
-          commodity={commodity || "Onion"}
-          days={arimaDays === 14 ? 14 : 7}
-          lat={userCoords?.lat}
-          lon={userCoords?.lon}
-        />
+        <div className="rounded-2xl border-2 border-accent/40 bg-accent-pale/20 p-1 shadow-card">
+          <AIAgriculturalAdvisor
+            city={selectedCities[0] || (cities && cities[0]) || "Sangli"}
+            commodity={commodity || "Onion"}
+            days={arimaDays === 14 ? 14 : 7}
+            lat={userCoords?.lat}
+            lon={userCoords?.lon}
+          />
+        </div>
       </Reveal>
 
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>

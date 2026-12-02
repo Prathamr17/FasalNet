@@ -9,6 +9,8 @@ import re
 import threading
 import warnings
 from datetime import date, timedelta, datetime
+from functools import lru_cache
+from time import monotonic
 
 import numpy as np
 import pandas as pd
@@ -30,7 +32,6 @@ DATABASE_URL = (
     os.environ.get("DATABASE_URL")
     or os.environ.get("DB_URL")
     or getattr(Config, "DATABASE_URL", "")
-    or "postgresql://neondb_owner:npg_hNsGgVLf62uB@ep-gentle-feather-anbhl1fl-pooler.c-6.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
 )
 TABLE = "mh_market_prices"
 
@@ -67,14 +68,19 @@ def rows_to_list(rows) -> list[dict]:
 _sync_state = {"last_sync": None, "last_inserted": 0, "in_progress": False}
 
 
+@lru_cache(maxsize=2)
+def _market_cities(_minute):
+    with get_engine().connect() as conn:
+        rows = conn.execute(
+            text(f"SELECT DISTINCT TRIM(REGEXP_REPLACE(REGEXP_REPLACE(market, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', '')) AS market FROM {TABLE} ORDER BY market")
+        ).fetchall()
+    return [row[0] for row in rows if row[0]]
+
+
 @market_bp.get("/cities")
 def get_cities():
     try:
-        with get_engine().connect() as conn:
-            rows = conn.execute(
-                text(f"SELECT DISTINCT TRIM(REGEXP_REPLACE(REGEXP_REPLACE(market, '(?i)^APMC\\s+', ''), '(?i)\\s+APMC$', '')) AS market FROM {TABLE} ORDER BY market")
-            ).fetchall()
-        return jsonify([r[0] for r in rows if r[0]])
+        return jsonify(_market_cities(int(monotonic() // 60)))
     except Exception as exc:
         log.error("market/cities error: %s", exc)
         return jsonify([]), 200
@@ -326,6 +332,7 @@ def manual_refresh():
         try:
             from fetcher import sync as fetcher_sync
             result = fetcher_sync(DATABASE_URL, start_date=start, end_date=end)
+            _market_cities.cache_clear()
             _sync_state["last_sync"]     = datetime.now().isoformat()
             _sync_state["last_inserted"] = result.get("rows_inserted", 0)
         except Exception as exc:

@@ -20,7 +20,6 @@ logging.basicConfig(
 from flask import Flask, jsonify
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager
-import re
 
 from settings import Config
 from utils import db as database
@@ -92,14 +91,8 @@ def create_app(cfg=Config) -> Flask:
         if isinstance(cfg.CORS_ORIGINS, str)
         else cfg.CORS_ORIGINS
     )
-    CORS(app, resources={r"/api/*": {"origins": [
-        re.compile(r"https://.*\.vercel\.app"),
-        "https://fasal-net.vercel.app",
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:3001",
-    ]}}, supports_credentials=True)
+    origins = [origin.strip() for origin in cors_origins if origin.strip()]
+    CORS(app, resources={r"/api/*": {"origins": origins}}, supports_credentials=True)
 
     database.init_app(app)
 

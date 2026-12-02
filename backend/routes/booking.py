@@ -5,12 +5,31 @@ FasalNet v8 — Booking Routes
 - Operator can see payment status via dashboard
 """
 import uuid
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from datetime import datetime, timedelta, timezone
 from utils.db import query
 
 booking_bp = Blueprint("booking", __name__, url_prefix="/api")
+
+
+def _booking_terms(quantity, duration):
+    quantity = Decimal(str(quantity))
+    days = int(str(duration))
+    if not quantity.is_finite() or not 0 < quantity < 10**10 or not 1 <= days <= 2147483647:
+        raise ValueError("Invalid booking terms")
+    quantity = quantity.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if not 0 < quantity < 10**10:
+        raise ValueError("Invalid booking quantity")
+    return quantity, days
+
+
+def _booking_total(quantity, duration, rate):
+    total = round(quantity * rate * duration, 2)
+    if not 0 <= total < 10**10:
+        raise ValueError("Invalid booking total")
+    return total
 
 
 def _serial(row: dict) -> dict:
@@ -51,47 +70,48 @@ def create_booking():
     if missing:
         return jsonify({"error": f"Missing: {', '.join(missing)}"}), 400
 
+    try:
+        quantity, dur = _booking_terms(data["quantity_kg"], data.get("duration_days", 7))
+        harvest_age = int(data.get("harvest_age_days") or 0)
+    except (InvalidOperation, TypeError, ValueError):
+        return jsonify({"error": "Invalid quantity, duration or harvest age"}), 400
+
     storage = query(
-        "SELECT * FROM storages WHERE id=%s AND status='available'",
+        "SELECT * FROM storages WHERE id=%s AND status='available' FOR UPDATE",
         (data["storage_id"],), fetchone=True
     )
     if not storage:
         return jsonify({"error": "Storage not available"}), 400
-    if float(storage["available_capacity_kg"]) < float(data["quantity_kg"]):
+    if storage["available_capacity_kg"] < quantity:
         return jsonify({"error": "Insufficient capacity"}), 400
 
-    rate        = float(storage["price_per_kg_per_day"])
-    dur         = int(data.get("duration_days", 7))
-    total       = round(float(data["quantity_kg"]) * rate * dur, 2)
-    harvest_age = int(data.get("harvest_age_days") or 0)
+    try:
+        total = _booking_total(quantity, dur, storage["price_per_kg_per_day"])
+    except (InvalidOperation, ValueError):
+        return jsonify({"error": "Booking price out of range"}), 400
+
+    operator_id = storage["operator_id"]
+    if not operator_id:
+        query("UPDATE storages SET available_capacity_kg=available_capacity_kg-%s WHERE id=%s",
+              (quantity, storage["id"]))
 
     booking = query(
         """INSERT INTO bookings
              (farmer_id,storage_id,crop_type,quantity_kg,harvest_age_days,
               risk,pickup_date,duration_days,total_price,status,created_at)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending',NOW())
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW())
            RETURNING *""",
         (uid, data["storage_id"], data["crop_type"],
-         data["quantity_kg"], harvest_age,
+         quantity, harvest_age,
          data.get("risk", "SAFE").upper(),
-         data["pickup_date"], dur, total),
+         data["pickup_date"], dur, total, "pending" if operator_id else "confirmed"),
         commit=True
     )
-
-    operator_id = storage.get("operator_id")
 
     if not operator_id:
         # ── Unmanaged storage (no registered operator) ──────────────────
         # Auto-confirm immediately: deduct capacity and mark confirmed so
         # the farmer can proceed to payment without waiting for approval.
-        query(
-            "UPDATE storages SET available_capacity_kg = available_capacity_kg - %s WHERE id = %s",
-            (float(data["quantity_kg"]), data["storage_id"]), commit=True
-        )
-        booking = query(
-            "UPDATE bookings SET status='confirmed', updated_at=NOW() WHERE id=%s RETURNING *",
-            (booking["id"],), commit=True
-        )
         _notify(
             int(uid),
             "Booking Confirmed ⚡ — Pay Now",
@@ -256,7 +276,10 @@ def modify_booking(booking_id):
 
     data = request.get_json(silent=True) or {}
     row  = query(
-        "SELECT *, EXTRACT(EPOCH FROM (NOW()-created_at))/60 AS age_min FROM bookings WHERE id=%s AND farmer_id=%s",
+        """SELECT b.*, s.available_capacity_kg, s.price_per_kg_per_day,
+                  EXTRACT(EPOCH FROM (NOW()-b.created_at))/60 AS age_min
+           FROM bookings b JOIN storages s ON s.id=b.storage_id
+           WHERE b.id=%s AND b.farmer_id=%s FOR UPDATE OF b, s""",
         (booking_id, uid), fetchone=True
     )
     if not row:
@@ -266,15 +289,22 @@ def modify_booking(booking_id):
     if row["status"] != "pending":
         return jsonify({"error": f"Cannot modify a '{row['status']}' booking"}), 409
 
-    fields, params = ["updated_at=NOW()"], []
-    if data.get("quantity_kg"):   fields.append("quantity_kg=%s");   params.append(float(data["quantity_kg"]))
-    if data.get("pickup_date"):   fields.append("pickup_date=%s");   params.append(data["pickup_date"])
-    if data.get("duration_days"): fields.append("duration_days=%s"); params.append(int(data["duration_days"]))
+    try:
+        quantity, duration = _booking_terms(
+            data.get("quantity_kg", row["quantity_kg"]),
+            data.get("duration_days", row["duration_days"]),
+        )
+        total = _booking_total(quantity, duration, row["price_per_kg_per_day"])
+    except (InvalidOperation, TypeError, ValueError):
+        return jsonify({"error": "Invalid booking quantity, duration or price"}), 400
+    if quantity > row["available_capacity_kg"]:
+        return jsonify({"error": "Insufficient capacity"}), 400
 
-    params.append(booking_id)
     updated = query(
-        f"UPDATE bookings SET {','.join(fields)} WHERE id=%s RETURNING *",
-        tuple(params), commit=True
+        """UPDATE bookings SET quantity_kg=%s, duration_days=%s, total_price=%s,
+                  pickup_date=%s, updated_at=NOW() WHERE id=%s RETURNING *""",
+        (quantity, duration, total, data.get("pickup_date") or row["pickup_date"], booking_id),
+        commit=True
     )
     return jsonify({"booking": _serial(updated), "message": "Booking modified"}), 200
 
@@ -286,10 +316,14 @@ def cancel_booking(booking_id):
     uid    = get_jwt_identity()
     claims = get_jwt()
     role   = claims.get("role")
-    row    = query("SELECT * FROM bookings WHERE id=%s", (booking_id,), fetchone=True)
+    row = query(
+        """SELECT b.*, s.operator_id FROM bookings b JOIN storages s ON s.id=b.storage_id
+           WHERE b.id=%s FOR UPDATE OF b, s""", (booking_id,), fetchone=True
+    )
     if not row:
         return jsonify({"error": "Booking not found"}), 404
-    if str(row["farmer_id"]) != str(uid) and role not in ("admin", "operator"):
+    if (str(row["farmer_id"]) != str(uid) and role != "admin"
+            and not (role == "operator" and str(row["operator_id"]) == uid)):
         return jsonify({"error": "Not your booking"}), 403
     if row["status"] not in ("pending",):
         return jsonify({"error": f"Cannot cancel a '{row['status']}' booking"}), 409
@@ -312,16 +346,22 @@ def approve_booking():
     data = request.get_json(silent=True) or {}
     bid  = data.get("booking_id")
     b = query(
-        "SELECT b.*, s.available_capacity_kg FROM bookings b JOIN storages s ON s.id=b.storage_id WHERE b.id=%s",
+        """SELECT b.*, s.available_capacity_kg, s.operator_id
+           FROM bookings b JOIN storages s ON s.id=b.storage_id
+           WHERE b.id=%s FOR UPDATE OF b, s""",
         (bid,), fetchone=True
     )
     if not b:
         return jsonify({"error": "Booking not found"}), 404
+    if claims.get("role") == "operator" and str(b["operator_id"]) != get_jwt_identity():
+        return jsonify({"error": "Not your storage"}), 403
     if b["status"] != "pending":
         return jsonify({"error": f"Already {b['status']}"}), 409
+    if not 0 < b["quantity_kg"] <= b["available_capacity_kg"]:
+        return jsonify({"error": "Invalid quantity or insufficient capacity"}), 409
 
     query("UPDATE storages SET available_capacity_kg=available_capacity_kg-%s WHERE id=%s",
-          (float(b["quantity_kg"]), b["storage_id"]), commit=True)
+          (b["quantity_kg"], b["storage_id"]))
     updated = query(
         "UPDATE bookings SET status='confirmed',operator_notes=%s,updated_at=NOW() WHERE id=%s RETURNING *",
         (data.get("notes", ""), bid), commit=True
@@ -346,9 +386,16 @@ def reject_booking():
 
     data = request.get_json(silent=True) or {}
     bid  = data.get("booking_id")
-    b    = query("SELECT * FROM bookings WHERE id=%s", (bid,), fetchone=True)
+    b = query(
+        """SELECT b.*, s.operator_id FROM bookings b JOIN storages s ON s.id=b.storage_id
+           WHERE b.id=%s FOR UPDATE OF b, s""", (bid,), fetchone=True
+    )
     if not b:
         return jsonify({"error": "Booking not found"}), 404
+    if claims.get("role") == "operator" and str(b["operator_id"]) != get_jwt_identity():
+        return jsonify({"error": "Not your storage"}), 403
+    if b["status"] != "pending":
+        return jsonify({"error": f"Already {b['status']}"}), 409
 
     reason  = data.get("reason", "")
     updated = query(

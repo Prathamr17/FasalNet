@@ -359,6 +359,17 @@
     "marketplace_link": "मार्केटप्लेस"
   },
   "mi": {
+    "advisory_note": "बाजार सल्ला",
+    "analysis_reason": "विश्लेषण",
+    "beyond_horizon": "30 आणि 60 दिवसांच्या दीर्घकालीन कलाचे संकेत",
+    "confidence_high": "उच्च विश्वास",
+    "confidence_low": "कमी विश्वास",
+    "confidence_medium": "मध्यम विश्वास",
+    "days": "दिवस",
+    "extended_trends": "दीर्घकालीन बाजार कल",
+    "no_markets_selected": "कोणताही बाजार निवडलेला नाही",
+    "trend_30": "30 दिवसांचा कल",
+    "trend_60": "60 दिवसांचा कल",
     "title": "बाजार भाव व विश्लेषण",
     "subtitle": "थेट APMC बाजार भाव डेटा · महाराष्ट्र · दररोज स्वयंचलित अपडेट",
     "latest_date": "नवीनतम:",
@@ -444,6 +455,7 @@
     "no_nearby_found": "तुमच्या स्थानाच्या 40 किमी परिघात कोणताही एपीएमसी बाजार आढळला नाही."
   },
   "common": {
+    "success": "यश",
     "english": "English",
     "hindi": "हिंदी",
     "marathi": "मराठी",

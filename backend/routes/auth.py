@@ -16,10 +16,10 @@ from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identi
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from utils.db import query
+from utils.roles import PUBLIC_SIGNUP_ROLES
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
-ALLOWED_ROLES = {"farmer", "operator", "customer", "admin", "delivery_boy"}
 
 
 def _safe_user(u: dict) -> dict:
@@ -44,8 +44,8 @@ def signup():
         return jsonify({"error": "Name, phone, and password are required"}), 400
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters"}), 400
-    if role not in ALLOWED_ROLES:
-        return jsonify({"error": f"Invalid role. Must be one of: {', '.join(ALLOWED_ROLES)}"}), 400
+    if role not in PUBLIC_SIGNUP_ROLES:
+        return jsonify({"error": "Invalid signup role"}), 400
 
     if query("SELECT id FROM users WHERE phone = %s", (phone,), fetchone=True):
         return jsonify({"error": "Phone number already registered"}), 409
@@ -119,7 +119,9 @@ def google_auth():
 
     if not id_tok:
         return jsonify({"error": "id_token required"}), 400
-    if role not in ALLOWED_ROLES:
+    if role == "admin":
+        return jsonify({"error": "Invalid signup role"}), 400
+    if not isinstance(role, str) or role not in PUBLIC_SIGNUP_ROLES:
         role = "farmer"
 
     # Verify with Google's tokeninfo endpoint
@@ -137,10 +139,13 @@ def google_auth():
 
     info = resp.json()
 
-    # Verify audience matches configured client ID if set
     client_id = os.getenv("GOOGLE_CLIENT_ID") or os.getenv("REACT_APP_GOOGLE_CLIENT_ID", "")
-    if client_id and info.get("aud") != client_id:
+    if not client_id:
+        return jsonify({"error": "Google sign-in is unavailable"}), 503
+    if info.get("aud") != client_id:
         return jsonify({"error": "Token audience mismatch"}), 401
+    if info.get("email_verified") not in (True, "true"):
+        return jsonify({"error": "Google email is not verified"}), 401
 
     email = info.get("email", "")
     name  = info.get("name", "Google User")

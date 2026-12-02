@@ -4,6 +4,7 @@ FasalNet v8 — Operator Routes
 - Assign delivery boy to orders
 - Full delivery management
 """
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from utils.db import query
@@ -245,10 +246,27 @@ def update_storage():
     if not storage_id:
         return jsonify({"error": "storage_id required"}), 400
 
-    owned = query("SELECT id FROM storages WHERE id=%s AND operator_id=%s",
+    owned = query("SELECT total_capacity_kg FROM storages WHERE id=%s AND operator_id=%s FOR UPDATE",
                   (storage_id, op_id), fetchone=True)
     if not owned:
         return jsonify({"error": "Storage not found or not owned by you"}), 404
+
+    for field, maximum, allow_zero in (
+        ("available_capacity_kg", owned["total_capacity_kg"], True),
+        ("price_per_kg_per_day", Decimal("999999.99"), False),
+    ):
+        if field not in data:
+            continue
+        try:
+            value = Decimal(str(data[field]))
+            if not value.is_finite() or not 0 <= value <= maximum:
+                raise ValueError(field)
+            value = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if not value and not allow_zero:
+                raise ValueError(field)
+        except (InvalidOperation, ValueError):
+            return jsonify({"error": f"Invalid {field}"}), 400
+        data[field] = value
 
     allowed = ["name", "available_capacity_kg", "price_per_kg_per_day",
                "status", "address", "contact_phone"]

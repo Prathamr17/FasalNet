@@ -1,8 +1,9 @@
 // components/operator/StorageUpdateForm.js — v3: light theme
-import { useState } from "react";
+import { useId, useState } from "react";
 import { operatorAPI } from "../../services/api";
 
 export default function StorageUpdateForm({ storage: s, onUpdate }) {
+  const fieldId = useId();
   const [form, setForm] = useState({
     available_capacity_kg: s.available_capacity_kg,
     price_per_kg_per_day:  s.price_per_kg_per_day,
@@ -10,6 +11,7 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
   });
   const [loading, setLoad]   = useState(false);
   const [saved,   setSaved]  = useState(false);
+  const [error, setError] = useState("");
 
   const set  = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const pct  = Math.round((1 - parseFloat(form.available_capacity_kg)/parseFloat(s.total_capacity_kg))*100);
@@ -17,12 +19,13 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
 
   const handleSave = async () => {
     setLoad(true);
+    setError("");
     try {
       await operatorAPI.updateStorage({ storage_id: s.id, ...form });
       setSaved(true); setTimeout(()=>setSaved(false), 2000);
       onUpdate();
     } catch (err) {
-      alert(err.response?.data?.error || "Update failed");
+      setError(err.response?.data?.error || "Update failed");
     } finally { setLoad(false); }
   };
 
@@ -63,20 +66,20 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
 
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px", marginBottom:"12px" }}>
         <div>
-          <label style={labelStyle}>Available (kg)</label>
-          <input className="inp" type="number" min={0} max={s.total_capacity_kg}
+          <label htmlFor={`${fieldId}-capacity`} style={labelStyle}>Available (kg)</label>
+          <input id={`${fieldId}-capacity`} className="inp" type="number" min={0} max={s.total_capacity_kg}
             value={form.available_capacity_kg}
             onChange={e=>set("available_capacity_kg", e.target.value)} />
         </div>
         <div>
-          <label style={labelStyle}>Rate (₹/kg/day)</label>
-          <input className="inp" type="number" min={0} step="0.1"
+          <label htmlFor={`${fieldId}-rate`} style={labelStyle}>Rate (₹/kg/day)</label>
+          <input id={`${fieldId}-rate`} className="inp" type="number" min={0.01} step="0.01"
             value={form.price_per_kg_per_day}
             onChange={e=>set("price_per_kg_per_day", e.target.value)} />
         </div>
         <div>
-          <label style={labelStyle}>Status</label>
-          <select className="inp" value={form.status} onChange={e=>set("status",e.target.value)}>
+          <label htmlFor={`${fieldId}-status`} style={labelStyle}>Status</label>
+          <select id={`${fieldId}-status`} className="inp" value={form.status} onChange={e=>set("status",e.target.value)}>
             {["available","full","maintenance","inactive"].map(s=>(
               <option key={s} value={s}>{s}</option>
             ))}
@@ -84,6 +87,7 @@ export default function StorageUpdateForm({ storage: s, onUpdate }) {
         </div>
       </div>
 
+      {error && <p role="alert" style={{ color:"var(--danger)" }}>{error}</p>}
       <button className={`btn ${saved ? "btn-ghost" : "btn-primary"}`}
         onClick={handleSave} disabled={loading}
         style={{ width:"100%", fontSize:"12px" }}>

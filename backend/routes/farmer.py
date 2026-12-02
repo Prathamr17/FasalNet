@@ -127,9 +127,14 @@ def create_product():
 
     if not name:
         return jsonify({"error": "Crop name is required."}), 400
-    if not price_per_kg or float(price_per_kg) <= 0:
+    try:
+        price_per_kg = float(price_per_kg)
+        quantity_kg = float(quantity_kg)
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({"error": "Price and quantity must be numbers."}), 400
+    if not 0 < price_per_kg < 10**8:
         return jsonify({"error": "Price must be greater than 0."}), 400
-    if not quantity_kg or float(quantity_kg) <= 0:
+    if not 0 < quantity_kg < 10**10:
         return jsonify({"error": "Quantity must be greater than 0."}), 400
 
     CATEGORY_EMOJI = {
@@ -157,9 +162,9 @@ def create_product():
         name,
         category,
         data.get("description", ""),
-        float(price_per_kg),
-        float(quantity_kg),
-        float(quantity_kg),          # available_kg starts == quantity_kg
+        price_per_kg,
+        quantity_kg,
+        quantity_kg,               # available_kg starts == quantity_kg
         int(data.get("harvest_age_days", 0)),
         data.get("risk_level", "SAFE"),
         image_emoji,
@@ -188,7 +193,7 @@ def update_product(product_id):
     check = query(
         "SELECT farmer_id FROM products WHERE id = %s", (product_id,), fetchone=True
     )
-    if not check or check["farmer_id"] != farmer_id:
+    if not check or str(check["farmer_id"]) != farmer_id:
         return jsonify({"error": "Not authorized."}), 403
 
     sql = """
@@ -224,7 +229,7 @@ def delete_product(product_id):
     check = query(
         "SELECT farmer_id FROM products WHERE id = %s", (product_id,), fetchone=True
     )
-    if not check or check["farmer_id"] != farmer_id:
+    if not check or str(check["farmer_id"]) != farmer_id:
         return jsonify({"error": "Not authorized."}), 403
 
     query(

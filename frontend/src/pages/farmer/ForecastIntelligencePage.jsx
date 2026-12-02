@@ -147,12 +147,12 @@ function WeatherRiskSignalCard({ summary, t }) {
     }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px", flexWrap: "wrap", gap: "8px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span style={{ fontSize: "16px" }}>🌦️</span>
+          <span style={{ fontSize: "18px" }}>🌦️</span>
           <div>
-            <h4 style={{ fontSize: "14px", fontWeight: 800, color: "var(--tx)", margin: 0 }}>
+            <h4 style={{ fontSize: "15.5px", fontWeight: 800, color: "var(--tx)", margin: 0 }}>
               {t("mi.weather_price_intel", "Weather + Price Intelligence Signals")}
             </h4>
-            <span style={{ fontSize: "10.5px", color: "var(--tx-s)" }}>
+            <span style={{ fontSize: "12.5px", color: "var(--tx-s)" }}>
               {t("mi.weather_price_sub", "Combined agro-climate factors influencing supply & price movements")}
             </span>
           </div>
@@ -161,7 +161,7 @@ function WeatherRiskSignalCard({ summary, t }) {
         <div style={{
           display: "inline-flex", alignItems: "center", gap: "6px",
           background: riskBg, border: `1px solid ${riskBorder}`,
-          borderRadius: "20px", padding: "4px 12px", fontSize: "11px", fontWeight: 800, color: riskColor
+          borderRadius: "20px", padding: "5px 14px", fontSize: "12.5px", fontWeight: 800, color: riskColor
         }}>
           <span>{isRiskHigh ? "⚠️" : isRiskMod ? "⛅" : "☀️"}</span>
           <span>{summary.weather_risk} {t("mi.weather_risk", "Weather Risk")}</span>
@@ -170,57 +170,61 @@ function WeatherRiskSignalCard({ summary, t }) {
 
       <div style={{
         display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-        gap: "12px", marginBottom: "12px"
+        gap: "12px", marginBottom: "14px"
       }}>
         {/* Trend Prediction */}
         <div style={{ padding: "12px 14px", background: "var(--bg-m)", borderRadius: "10px", border: "1px solid var(--bd)" }}>
-          <div style={{ fontSize: "10px", fontWeight: 700, color: "var(--tx-s)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--tx-s)", textTransform: "uppercase" }}>
             {t("mi.expected_trend", "Expected Price Trend")}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginTop: "4px" }}>
-            <span style={{ fontSize: "18px", fontWeight: 900, color: trendColor, fontFamily: "var(--fd)" }}>
+            <span style={{ fontSize: "20px", fontWeight: 900, color: trendColor, fontFamily: "var(--fd)" }}>
               {isUp ? "▲" : isDown ? "▼" : "→"} {Math.abs(summary.price_change_percent ?? 0).toFixed(1)}%
             </span>
-            <span style={{ fontSize: "11px", fontWeight: 700, color: trendColor }}>
+            <span style={{ fontSize: "12.5px", fontWeight: 700, color: trendColor }}>
               ({summary.direction})
             </span>
           </div>
-          <div style={{ fontSize: "10.5px", color: "var(--tx-m)", marginTop: "2px" }}>
+          <div style={{ fontSize: "12.5px", color: "var(--tx-m)", marginTop: "2px" }}>
             Target: ₹{Math.round(summary.predicted_price ?? 0).toLocaleString("en-IN")}
           </div>
         </div>
 
         {/* Rain Outlook */}
         <div style={{ padding: "12px 14px", background: "var(--bg-m)", borderRadius: "10px", border: "1px solid var(--bd)" }}>
-          <div style={{ fontSize: "10px", fontWeight: 700, color: "var(--tx-s)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--tx-s)", textTransform: "uppercase" }}>
             {t("mi.upcoming_rainfall", "Upcoming Rainfall")}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: "6px", marginTop: "4px" }}>
-            <span style={{ fontSize: "18px", fontWeight: 900, color: "#2563eb", fontFamily: "var(--fd)" }}>
+            <span style={{ fontSize: "20px", fontWeight: 900, color: "#2563eb", fontFamily: "var(--fd)" }}>
               {summary.total_upcoming_rain_mm ?? 0} mm
             </span>
-            <span style={{ fontSize: "11px", color: "var(--tx-s)" }}>
+            <span style={{ fontSize: "12.5px", color: "var(--tx-s)" }}>
               ({summary.rainy_days_count ?? 0} rainy {summary.rainy_days_count === 1 ? "day" : "days"})
             </span>
           </div>
-          <div style={{ fontSize: "10.5px", color: "var(--tx-m)", marginTop: "2px" }}>
+          <div style={{ fontSize: "12.5px", color: "var(--tx-m)", marginTop: "2px" }}>
             Open-Meteo Multi-Day Forecast
           </div>
         </div>
       </div>
 
-      {/* Advisory Message */}
+      {/* Highlighted Market Advisory */}
       {summary.weather_risk_note && (
         <div style={{
-          padding: "10px 14px", borderRadius: "10px",
-          background: riskBg, border: `1px solid ${riskBorder}`,
-          fontSize: "11.5px", color: "var(--tx)", lineHeight: 1.4,
-          display: "flex", alignItems: "flex-start", gap: "8px"
+          padding: "14px 16px", borderRadius: "12px",
+          background: riskBg, border: `2px solid ${riskColor}`,
+          borderLeft: `6px solid ${riskColor}`,
+          boxShadow: "0 4px 14px rgba(0,0,0,0.06)",
+          fontSize: "13.5px", color: "var(--tx)", lineHeight: 1.5,
+          display: "flex", alignItems: "flex-start", gap: "10px"
         }}>
-          <span style={{ fontSize: "14px", flexShrink: 0 }}>💡</span>
+          <span style={{ fontSize: "18px", flexShrink: 0 }}>💡</span>
           <div>
-            <strong style={{ color: riskColor }}>{t("mi.advisory_note", "Market Advisory")}: </strong>
-            <span>{summary.weather_risk_note}</span>
+            <div style={{ fontSize: "12px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.6px", color: riskColor, marginBottom: "2px" }}>
+              {t("mi.advisory_note", "Market Advisory")}
+            </div>
+            <div style={{ fontWeight: 600 }}>{summary.weather_risk_note}</div>
           </div>
         </div>
       )}
@@ -247,11 +251,11 @@ function TodayTomorrowCard({ todayTomorrow, ttLoading, arimaError, t }) {
             background: "rgba(63,107,51,0.12)", color: "var(--cp)"
           }}>⚡</span>
           <div>
-            <h3 style={{ fontSize: "15px", fontWeight: 900, color: "var(--tx)", letterSpacing: ".2px", margin: 0 }}>
+            <h3 style={{ fontSize: "15.5px", fontWeight: 900, color: "var(--tx)", letterSpacing: ".2px", margin: 0 }}>
               {t("mi.today_tomorrow_title", "Today & Tomorrow Price Highlight")}
             </h3>
-            <span style={{ fontSize: "11px", color: "var(--tx-s)" }}>
-              {t("mi.today_tomorrow_sub", "Direct 1-day XGBoost forecast comparison")}
+            <span style={{ fontSize: "12.5px", color: "var(--tx-s)" }}>
+              Direct 1-day forecast comparison
             </span>
           </div>
         </div>
@@ -267,17 +271,17 @@ function TodayTomorrowCard({ todayTomorrow, ttLoading, arimaError, t }) {
             boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-              <span style={{ fontSize: "10px", fontWeight: 800, color: "var(--tx-s)", textTransform: "uppercase", letterSpacing: ".8px" }}>
+              <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--tx-s)", textTransform: "uppercase", letterSpacing: ".8px" }}>
                 📌 {t("mi.today", "Today")}
               </span>
-              <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--tx-m)", background: "var(--bg-l)", padding: "2px 8px", borderRadius: "6px", border: "1px solid var(--bd)" }}>
+              <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--tx-m)", background: "var(--bg-l)", padding: "2px 8px", borderRadius: "6px", border: "1px solid var(--bd)" }}>
                 {todayTomorrow.today?.date}
               </span>
             </div>
             <div style={{ fontSize: "2rem", fontWeight: 900, color: "var(--tx)", fontFamily: "var(--fd)", lineHeight: 1.1 }}>
               ₹{Math.round(todayTomorrow.today?.price ?? 0).toLocaleString("en-IN")}
             </div>
-            <div style={{ fontSize: "11px", color: "var(--tx-s)", marginTop: "6px" }}>
+            <div style={{ fontSize: "12.5px", color: "var(--tx-s)", marginTop: "6px" }}>
               {t("mi.actual_reported_price", "Actual reported APMC modal price")}
             </div>
           </div>
@@ -288,8 +292,8 @@ function TodayTomorrowCard({ todayTomorrow, ttLoading, arimaError, t }) {
             const isUp   = tm.direction === "UP";
             const isDown = tm.direction === "DOWN";
             const arrow  = isUp ? "▲" : isDown ? "▼" : "→";
-            const badgeBg= isUp ? "rgba(16,185,129,0.15)" : isDown ? "rgba(239,68,68,0.15)" : "rgba(107,114,128,0.15)";
-            const badgeFg= isUp ? "var(--safe)" : isDown ? "#EF4444" : "var(--tx-m)";
+            const badgeBg= "rgba(255,255,255,0.95)";
+            const badgeFg= isUp ? "#15803d" : isDown ? "#dc2626" : "#374151";
             const price = Math.round(tm.forecasted_price ?? 0);
             const low80 = Math.round(tm.confidence_bounds?.lower_80 ?? price * 0.95);
             const high80 = Math.round(tm.confidence_bounds?.upper_80 ?? price * 1.05);
@@ -302,10 +306,10 @@ function TodayTomorrowCard({ todayTomorrow, ttLoading, arimaError, t }) {
                 position: "relative"
               }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                  <span style={{ fontSize: "10px", fontWeight: 800, textTransform: "uppercase", letterSpacing: ".8px", opacity: 0.9 }}>
+                  <span style={{ fontSize: "12px", fontWeight: 800, textTransform: "uppercase", letterSpacing: ".8px", opacity: 0.95 }}>
                     🔮 {t("mi.tomorrow", "Tomorrow")}
                   </span>
-                  <span style={{ fontSize: "11px", fontWeight: 700, background: badgeBg, color: badgeFg, padding: "2px 8px", borderRadius: "20px" }}>
+                  <span style={{ fontSize: "12px", fontWeight: 800, background: badgeBg, color: badgeFg, padding: "3px 10px", borderRadius: "20px", boxShadow: "0 1px 4px rgba(0,0,0,0.12)" }}>
                     {arrow} {Math.abs(tm.price_change_percent ?? 0).toFixed(1)}% ({tm.direction})
                   </span>
                 </div>
@@ -322,8 +326,8 @@ function TodayTomorrowCard({ todayTomorrow, ttLoading, arimaError, t }) {
         </div>
       ) : (
         !ttLoading && arimaError && (
-          <div style={{ fontSize: "12px", color: "var(--tx-m)" }}>
-            {t("mi.tt_unavailable", "Select a market and commodity to run the XGBoost weather forecast.")}
+          <div style={{ fontSize: "13px", color: "var(--tx-m)" }}>
+            Select a market and commodity to run the weather-enriched price forecast.
           </div>
         )
       )}
@@ -347,11 +351,11 @@ function ContinuousForecastCard({ arimaDays, setArimaDays, arimaData, arimaLoadi
             📈
           </div>
           <div>
-            <h3 style={{ fontSize: "16px", fontWeight: 800, color: "var(--tx)", lineHeight: 1.2, margin: 0 }}>
+            <h3 style={{ fontSize: "16.5px", fontWeight: 800, color: "var(--tx)", lineHeight: 1.2, margin: 0 }}>
               {t("mi.forecast_title", "Continuous Multi-Horizon Forecast")}
             </h3>
-            <p style={{ fontSize: "12px", color: "var(--tx-m)", marginTop: "2px", margin: 0 }}>
-              {t("mi.forecast_desc", "One direct XGBoost model trained per day horizon with Open-Meteo weather features.")}
+            <p style={{ fontSize: "13px", color: "var(--tx-m)", marginTop: "2px", margin: 0 }}>
+              Multi-horizon price forecast enriched with Open-Meteo weather features.
             </p>
           </div>
         </div>
@@ -406,8 +410,8 @@ function ContinuousForecastCard({ arimaDays, setArimaDays, arimaData, arimaLoadi
           <span>🌾 Commodity: </span>
           <strong style={{ color: "var(--tx)" }}>{commodity || "None selected"}</strong>
         </div>
-        <div style={{ fontSize: "11px", color: "var(--tx-s)" }}>
-          {arimaDays}-Day Direct XGBoost Model Chain
+        <div style={{ fontSize: "12.5px", color: "var(--tx-s)" }}>
+          {arimaDays}-Day Weather-Enriched Forecast
         </div>
       </div>
 
@@ -469,29 +473,29 @@ function ContinuousForecastCard({ arimaDays, setArimaDays, arimaData, arimaLoadi
                   borderRadius: "12px", padding: "12px", textAlign: "center",
                   transition: "transform .15s ease",
                 }}>
-                  <div style={{ fontSize: "10px", fontWeight: 800, color: "var(--tx-s)", textTransform: "uppercase", letterSpacing: ".6px", marginBottom: "4px" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 800, color: "var(--tx-s)", textTransform: "uppercase", letterSpacing: ".6px", marginBottom: "4px" }}>
                     {t("mi.day", "Day")} {i + 1}
-                    <span style={{ display: "block", fontSize: "9px", fontWeight: 500, color: "var(--tx-m)", marginTop: "2px" }}>{String(pt?.date || "").slice(5)}</span>
+                    <span style={{ display: "block", fontSize: "11.5px", fontWeight: 500, color: "var(--tx-m)", marginTop: "2px" }}>{String(pt?.date || "").slice(5)}</span>
                   </div>
-                  <div style={{ fontWeight: 900, fontSize: "15px", color: "var(--tx)", fontFamily: "var(--fd)", marginBottom: "4px" }}>
+                  <div style={{ fontWeight: 900, fontSize: "16px", color: "var(--tx)", fontFamily: "var(--fd)", marginBottom: "4px" }}>
                     ₹{pt.price.toLocaleString("en-IN")}
                   </div>
-                  <div style={{ fontSize: "10px", fontWeight: 800, marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "center", gap: "2px", color: isUp ? "var(--safe)" : "#EF4444" }}>
+                  <div style={{ fontSize: "12px", fontWeight: 800, marginBottom: "8px", display: "flex", alignItems: "center", justifyContent: "center", gap: "2px", color: isUp ? "var(--safe)" : "#EF4444" }}>
                     {isUp ? "▲" : "▼"} ₹{Math.abs(Math.round(change)).toLocaleString("en-IN")}
                   </div>
                   
                   {/* Weather rain badge if available */}
                   {(rainMm !== null || rainProb !== null) && (
                     <div style={{
-                      fontSize: "9.5px", color: (rainProb > 40 || rainMm > 1) ? "#2563eb" : "var(--tx-s)",
+                      fontSize: "11.5px", color: (rainProb > 40 || rainMm > 1) ? "#2563eb" : "var(--tx-s)",
                       background: (rainProb > 40 || rainMm > 1) ? "rgba(37,99,235,0.08)" : "transparent",
-                      borderRadius: "6px", padding: "2px 4px", marginBottom: "6px", fontWeight: 600
+                      borderRadius: "6px", padding: "3px 6px", marginBottom: "6px", fontWeight: 600
                     }}>
                       💧 {rainProb ?? 0}% ({rainMm ?? 0}mm)
                     </div>
                   )}
 
-                  <div style={{ fontSize: "10px", color: "var(--tx-m)", borderTop: "1px solid var(--bd)", paddingTop: "6px" }}>
+                  <div style={{ fontSize: "11.5px", color: "var(--tx-m)", borderTop: "1px solid var(--bd)", paddingTop: "6px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: "4px", marginBottom: "2px" }}>
                       <span style={{ color: "var(--tx-s)" }}>Max:</span>
                       <span style={{ fontWeight: 700, color: "var(--tx)" }}>₹{Math.round(pt.max_price).toLocaleString("en-IN")}</span>
@@ -540,13 +544,6 @@ export default function ForecastIntelligencePage({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-      <Reveal><EngineStatusBadge t={t} /></Reveal>
-
-      {/* Model Performance & Evaluation Card */}
-      {arimaData?.metrics && (
-        <Reveal delay={0.05}><ModelEvaluationCard metrics={arimaData.metrics} t={t} /></Reveal>
-      )}
-
       {/* Weather Risk & Price Intelligence Card */}
       {arimaData?.summary && (
         <Reveal delay={0.08}><WeatherRiskSignalCard summary={arimaData.summary} t={t} /></Reveal>

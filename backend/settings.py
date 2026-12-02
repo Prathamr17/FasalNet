@@ -31,7 +31,11 @@ class Config:
     CACHE_TTL    = int(os.getenv("CACHE_TTL", "300"))   # 5 minutes
 
     # ── CORS ──────────────────────────────────────────────────
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:3000")
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "https://fasal-net.vercel.app,http://localhost:3000,http://localhost:3001,"
+        "http://127.0.0.1:3000,http://127.0.0.1:3001",
+    )
 
     # ── Email (SMTP) ──────────────────────────────────────────
     SMTP_SERVER   = os.getenv("SMTP_SERVER",   "smtp.gmail.com")

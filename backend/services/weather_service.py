@@ -142,6 +142,16 @@ def compute_agricultural_advisories(current: dict, daily: dict) -> list[dict]:
 
 _WEATHER_CACHE = {}
 
+def _slice_weather_days(payload: dict, days: int) -> dict:
+    """Return a shallow copy with forecast lists sliced to the requested day count."""
+    res_copy = dict(payload)
+    if "forecast" in res_copy and isinstance(res_copy["forecast"], list):
+        res_copy["forecast"] = res_copy["forecast"][:days]
+    if "daily_forecast" in res_copy and isinstance(res_copy["daily_forecast"], list):
+        res_copy["daily_forecast"] = res_copy["daily_forecast"][:days]
+    return res_copy
+
+
 def fetch_open_meteo_weather(lat: float, lon: float, days: int = 14) -> dict:
     """
     Query Open-Meteo for real-time weather and daily forecast with in-memory caching.
@@ -153,11 +163,7 @@ def fetch_open_meteo_weather(lat: float, lon: float, days: int = 14) -> dict:
     if cache_key in _WEATHER_CACHE:
         cached_time, cached_val = _WEATHER_CACHE[cache_key]
         if now_dt - cached_time < timedelta(minutes=30):
-            # Return sliced daily forecast according to requested days
-            res_copy = dict(cached_val)
-            if "daily_forecast" in res_copy:
-                res_copy["daily_forecast"] = res_copy["daily_forecast"][:days]
-            return res_copy
+            return _slice_weather_days(cached_val, days)
     
     current_fields = [
         "temperature_2m",
@@ -210,18 +216,12 @@ def fetch_open_meteo_weather(lat: float, lon: float, days: int = 14) -> dict:
             raw_data = json.loads(response.read().decode("utf-8"))
         res = parse_weather_response(lat, lon, raw_data)
         _WEATHER_CACHE[cache_key] = (now_dt, res)
-        res_copy = dict(res)
-        if "daily_forecast" in res_copy:
-            res_copy["daily_forecast"] = res_copy["daily_forecast"][:days]
-        return res_copy
+        return _slice_weather_days(res, days)
     except Exception as e:
         log.warning(f"Open-Meteo request failed: {e}. Using seasonal fallback weather.")
         fallback = _build_fallback_weather(lat, lon, 14)
         _WEATHER_CACHE[cache_key] = (now_dt, fallback)
-        res_copy = dict(fallback)
-        if "daily_forecast" in res_copy:
-            res_copy["daily_forecast"] = res_copy["daily_forecast"][:days]
-        return res_copy
+        return _slice_weather_days(fallback, days)
 
 
 def _build_fallback_weather(lat: float, lon: float, days: int) -> dict:

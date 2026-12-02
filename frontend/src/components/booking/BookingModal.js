@@ -1,5 +1,5 @@
 // components/booking/BookingModal.js — v11: Fully localized & demo guard
-import { useState, useEffect } from "react";
+import { useId, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { bookingAPI } from "../../services/api";
 
@@ -10,6 +10,7 @@ const isDemo = (storage) =>
 
 export default function BookingModal({ storage, riskData, onClose, onSuccess }) {
   const { t } = useTranslation();
+  const fieldId = useId();
   const today = new Date().toISOString().split("T")[0];
   const [form, setForm] = useState({
     crop_name:     riskData?.crop_type || "",
@@ -105,7 +106,7 @@ export default function BookingModal({ storage, riskData, onClose, onSuccess }) 
               <h3 style={{ fontSize:"17px", fontWeight:700, color:"var(--tx)" }}>{t("booking.title")}</h3>
               <p style={{ fontSize:"12px", color:"var(--tx-m)", marginTop:"2px" }}>{storage.name}</p>
             </div>
-            <button onClick={onClose}
+            <button type="button" aria-label={t("common.close", "Close")} onClick={onClose}
               style={{ background:"var(--bg-m)", border:"none", borderRadius:"7px",
                 width:"28px", height:"28px", cursor:"pointer", color:"var(--tx-m)", fontSize:"14px" }}>
               ✕
@@ -128,8 +129,9 @@ export default function BookingModal({ storage, riskData, onClose, onSuccess }) 
 
           <form onSubmit={handleSubmit} style={{ display:"flex", flexDirection:"column", gap:"12px" }}>
             <div>
-              <label style={labelStyle}>🌾 {t("booking.crop_name")} *</label>
+              <label htmlFor={`${fieldId}-crop`} style={labelStyle}>🌾 {t("booking.crop_name")} *</label>
               <input
+                id={`${fieldId}-crop`}
                 className="inp"
                 type="text"
                 placeholder="e.g. Tomato, Wheat, Onion…"
@@ -141,22 +143,22 @@ export default function BookingModal({ storage, riskData, onClose, onSuccess }) 
 
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px" }}>
               <div>
-                <label style={labelStyle}>{t("booking.crop_quantity")}</label>
-                <input className="inp" type="number" min={1}
+                <label htmlFor={`${fieldId}-quantity`} style={labelStyle}>{t("booking.crop_quantity")}</label>
+                <input id={`${fieldId}-quantity`} className="inp" type="number" min={1}
                   value={form.quantity_kg}
                   onChange={e => set("quantity_kg", e.target.value)} />
               </div>
               <div>
-                <label style={labelStyle}>{t("booking.duration")}</label>
-                <input className="inp" type="number" min={1} max={90}
+                <label htmlFor={`${fieldId}-duration`} style={labelStyle}>{t("booking.duration")}</label>
+                <input id={`${fieldId}-duration`} className="inp" type="number" min={1} max={90}
                   value={form.duration_days}
                   onChange={e => set("duration_days", e.target.value)} />
               </div>
             </div>
 
             <div>
-              <label style={labelStyle}>{t("booking.pickup_date")}</label>
-              <input className="inp" type="date" min={today}
+              <label htmlFor={`${fieldId}-pickup`} style={labelStyle}>{t("booking.pickup_date")}</label>
+              <input id={`${fieldId}-pickup`} className="inp" type="date" min={today}
                 value={form.pickup_date}
                 onChange={e => set("pickup_date", e.target.value)} />
             </div>

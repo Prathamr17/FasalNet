@@ -18,14 +18,16 @@ function DeliveryCard({ delivery, onUpdate }) {
   const [acting, setActing] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [paymentConfirm, setPaymentConfirm] = useState(false);
+  const [error, setError] = useState("");
 
   const handlePickup = async () => {
     setActing(true);
+    setError("");
     try {
       await deliveryAPI.updateStatus(delivery.id, "picked_up");
       onUpdate();
     } catch (err) {
-      alert("Failed to update status");
+      setError("Failed to update status");
     } finally {
       setActing(false);
     }
@@ -33,11 +35,12 @@ function DeliveryCard({ delivery, onUpdate }) {
 
   const handleInTransit = async () => {
     setActing(true);
+    setError("");
     try {
       await deliveryAPI.updateStatus(delivery.id, "in_transit");
       onUpdate();
     } catch (err) {
-      alert("Failed to update status");
+      setError("Failed to update status");
     } finally {
       setActing(false);
     }
@@ -45,15 +48,16 @@ function DeliveryCard({ delivery, onUpdate }) {
 
   const handleDeliver = async () => {
     if (!paymentConfirm) {
-      alert("Please confirm payment received from customer");
+      setError("Please confirm payment received from customer");
       return;
     }
     setActing(true);
+    setError("");
     try {
       await deliveryAPI.completeDelivery(delivery.id, { payment_received: true });
       onUpdate();
     } catch (err) {
-      alert("Failed to complete delivery");
+      setError("Failed to complete delivery");
     } finally {
       setActing(false);
     }
@@ -65,6 +69,7 @@ function DeliveryCard({ delivery, onUpdate }) {
 
   return (
     <div className="card" style={{ padding:"18px", opacity: acting ? 0.6 : 1 }}>
+      {error && <p role="alert" style={{ color:"var(--danger)" }}>{error}</p>}
       {/* Header */}
       <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start",
         marginBottom:"14px", gap:"12px", flexWrap:"wrap" }}>

@@ -7,14 +7,21 @@ import Reveal from "../components/ui/Reveal";
 // ── Week bar chart ──────────────────────────────────────────────
 function WeeklyChart({ bookings }) {
   const days  = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
-  const today = new Date().getDay();
-  const counts = days.map((_, i) => {
-    const dow = (i + 1) % 7;
-    return bookings.filter(b => new Date(b.created_at).getDay() === dow).length || Math.floor(Math.random()*3);
-  });
+  const now = new Date();
+  const today = now.getDay();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (today + 6) % 7);
+  const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  const counts = Array(7).fill(0);
+  for (const booking of bookings) {
+    const created = new Date(booking.created_at);
+    if (created >= monday && created < nextMonday) {
+      counts[(created.getDay() + 6) % 7]++;
+    }
+  }
   const max = Math.max(...counts, 1);
+  const summary = days.map((day, index) => `${day} ${counts[index]}`).join(", ");
   return (
-    <div style={{ padding:"16px 20px" }}>
+    <div role="img" aria-label={`Booking activity this week. ${summary}`} style={{ padding:"16px 20px" }}>
       <div style={{ fontSize:"11px", fontWeight:700, textTransform:"uppercase",
         letterSpacing:".6px", color:"var(--tx-s)", marginBottom:"12px" }}>
         Booking Activity — This Week
@@ -27,7 +34,7 @@ function WeeklyChart({ bookings }) {
             <div key={i} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", height:"100%" }}>
               <div style={{ width:"100%", flex:1, display:"flex", alignItems:"flex-end" }}>
                 <div style={{
-                  width:"100%", height:`${Math.max((c/max)*100, 8)}%`,
+                  width:"100%", height:`${c > 0 ? Math.max((c/max)*100, 8) : 0}%`,
                   borderRadius:"4px 4px 0 0",
                   background: isToday ? "var(--cp)" : "var(--bg-d)",
                   transition:"height .6s cubic-bezier(.4,0,.2,1)", position:"relative",

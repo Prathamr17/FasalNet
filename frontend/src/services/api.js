@@ -31,7 +31,7 @@ export const otpAPI = {
 
 // ── Farmer ────────────────────────────────────────────────────────
 export const farmerAPI = {
-  predictRisk:       (data)     => api.post("/api/predict-risk",       data),
+  predictRisk:       (data)     => api.post("/api/predict/spoilage",    data),
   listStorages:      (params)   => api.get("/api/storages",            { params }),
   recommendStorages: (data)     => api.post("/api/storages/recommend", data),
   getCustomerOrders: ()         => api.get("/api/farmer/orders"),

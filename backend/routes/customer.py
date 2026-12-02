@@ -219,21 +219,25 @@ def approve_order(order_id):
     op_id = int(get_jwt_identity())
 
     order = query(
-        """SELECT o.*, s.operator_id FROM orders o
-           JOIN storages s ON s.id = o.storage_id WHERE o.id = %s""",
+        """SELECT o.*, s.operator_id, s.available_capacity_kg FROM orders o
+           JOIN storages s ON s.id = o.storage_id WHERE o.id = %s FOR UPDATE OF o, s""",
         (order_id,), fetchone=True
     )
     if not order:
         return jsonify({"error": "Order not found"}), 404
+    if claims.get("role") == "operator" and order["operator_id"] != op_id:
+        return jsonify({"error": "Not your storage"}), 403
     if order["status"] != "pending":
         return jsonify({"error": f"Order already {order['status']}"}), 409
+    if not 0 < order["quantity_kg"] <= order["available_capacity_kg"]:
+        return jsonify({"error": "Invalid quantity or insufficient capacity"}), 409
 
+    query("UPDATE storages SET available_capacity_kg=available_capacity_kg-%s WHERE id=%s",
+          (order["quantity_kg"], order["storage_id"]))
     updated = query(
         "UPDATE orders SET status='confirmed', operator_notes=%s, updated_at=NOW() WHERE id=%s RETURNING *",
         (data.get("notes", ""), order_id), commit=True
     )
-    query("UPDATE storages SET available_capacity_kg=available_capacity_kg-%s WHERE id=%s",
-          (float(order["quantity_kg"]), order["storage_id"]), commit=True)
     _notify(order["customer_id"], "Order Confirmed ✅",
             f"Your order for {order['product_name']} ({order['quantity_kg']} kg) has been confirmed by the operator!",
             "order_confirmed")
@@ -252,11 +256,13 @@ def reject_order(order_id):
 
     order = query(
         """SELECT o.*, s.operator_id FROM orders o
-           JOIN storages s ON s.id = o.storage_id WHERE o.id = %s""",
+           JOIN storages s ON s.id = o.storage_id WHERE o.id = %s FOR UPDATE OF o, s""",
         (order_id,), fetchone=True
     )
     if not order:
         return jsonify({"error": "Order not found"}), 404
+    if claims.get("role") == "operator" and order["operator_id"] != op_id:
+        return jsonify({"error": "Not your storage"}), 403
     if order["status"] != "pending":
         return jsonify({"error": f"Order already {order['status']}"}), 409
 
