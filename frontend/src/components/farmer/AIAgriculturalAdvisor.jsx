@@ -11,6 +11,37 @@ import {
 import { aiAPI, weatherAPI } from "../../services/api";
 import { getDateLocale, normalizeLang } from "../../i18n";
 
+function renderInlineMarkdown(line) {
+  const parts = String(line).split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx} className="font-semibold">{part.slice(2, -2)}</strong>;
+    }
+    return part;
+  });
+}
+
+function renderFormattedChatText(text) {
+  const lines = String(text || "").split(/\r?\n/);
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={idx} className="h-1" />;
+        if (/^[-*•]\s+/.test(line)) {
+          return (
+            <div key={idx} className="flex items-start gap-1.5 pl-1">
+              <span className="mt-0.5 text-accent">•</span>
+              <span>{renderInlineMarkdown(line.replace(/^[-*•]\s+/, ""))}</span>
+            </div>
+          );
+        }
+        return <div key={idx}>{renderInlineMarkdown(line)}</div>;
+      })}
+    </div>
+  );
+}
+
 // ─── GEOGRAPHIC COORDINATES DATABASE ─────────────────────────────────────────
 const TOWN_COORDINATES = {
   "kolhapur": { lat: 16.7050, lon: 74.2433 },
@@ -1125,7 +1156,7 @@ export default function AIAgriculturalAdvisor({
                             : "border border-line bg-surface-light text-ink"
                         }`}
                       >
-                        {msg.text}
+                        {msg.sender === "ai" ? renderFormattedChatText(msg.text) : msg.text}
                         <div className="mt-1 text-[9px] opacity-70 text-right">{msg.timestamp}</div>
                       </div>
                     </div>
